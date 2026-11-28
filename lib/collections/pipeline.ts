@@ -849,13 +849,18 @@ async function applyPhotos(sb: any, colId: string, list: string[], choice: Photo
  */
 export async function tickCollectionJobs(sb: any, options?: { holder?: string }): Promise<Array<{ id: string; kind: string; stage: string; error?: string }>> {
   const deadline = Date.now() + TIME_BUDGET_MS
-  const { data: jobs } = await sb.from("brand_collection_jobs")
+  const { data: rows } = await sb.from("brand_collection_jobs")
     .select("id, brand_id, kind, stage, progress_done, progress_total, state, firecrawl_credits")
     .not("stage", "in", "(done,error)")
     .order("updated_at", { ascending: true })
     .limit(25)
+  // Merken die onze server weren (Nohrd: pagina én foto's 403 vanaf Vercel)
+  // lezen we vanaf een eigen machine in: zo'n taak (state.runLocal) slaat de
+  // cron over, en een lokale ronde (LOCAL_PIPELINE=1) doet alleen die.
+  const local = process.env.LOCAL_PIPELINE === "1"
+  const jobs = ((rows ?? []) as Job[]).filter((j) => Boolean(j.state?.runLocal) === local)
   const report: Array<{ id: string; kind: string; stage: string; error?: string }> = []
-  for (const job of (jobs ?? []) as Job[]) {
+  for (const job of jobs) {
     if (Date.now() > deadline - 30_000) break
     // Claimen: een andere ronde die nog bezig is, laat deze taak met rust.
     const now = new Date().toISOString()
