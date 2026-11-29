@@ -18,7 +18,8 @@ import { useLoginModal } from "@/contexts/login-modal-context";
 // CompanySwitcher functionality is now integrated into the dropdown menu
 import { getUserCompaniesAction, switchCompanyAction } from "@/app/dashboard/company/actions";
 import { HeaderLanguageSwitcher } from "@/components/header-language-switcher";
-import { MegaMenuPanel, MegaMenuMobileSections, menuRows, useNavMenus, type MegaKey } from "@/components/header-mega-menu";
+import { MegaMenuPanel, menuRows, useNavMenus, type MegaKey } from "@/components/header-mega-menu";
+import { MobileNavDrawer, type NavNode } from "@/components/mobile-nav-drawer";
 
 export interface NavLink {
   href: string;
@@ -566,125 +567,43 @@ export function Header({ transparent = false, maxWidth = "max-w-[1800px]", navLi
                 <span className={`block w-[18px] h-[1.5px] ${isLightHeader ? "bg-white" : "bg-black"}`} />
               </button>
 
-              {/* Mobile nav dropdown */}
-              {isMobileMenuOpen && (
-                <div className="absolute left-0 top-full z-50 w-full max-w-[22rem] max-h-[75vh] overflow-y-auto overscroll-contain border border-border bg-white shadow-lg mt-2 md:hidden" ref={menuRef}>
-                  <div className="py-2">
-                    {resolvedNavLinks.map((item) => {
-                      if (isNavGroup(item)) {
-                        const groupBadge = item.children.reduce((sum, c) => sum + (c.badge ?? 0), 0)
-                        return (
-                          <div key={item.label} className="py-1">
-                            <div className="px-5 pt-2 pb-1 text-[11px] font-medium uppercase tracking-wider text-[#8c8c8a] flex items-center gap-1.5">
-                              <span>{item.label}</span>
-                              {groupBadge > 0 && (
-                                <span className="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-medium bg-primary text-white normal-case tracking-normal">
-                                  {groupBadge}
-                                </span>
-                              )}
-                            </div>
-                            {item.children.map((child) => {
-                              const childPath = child.href.split("?")[0]
-                              return (
-                                <Link
-                                  key={child.href}
-                                  href={child.href}
-                                  className={`flex items-center gap-2.5 px-5 py-2 text-sm font-normal transition-colors ${pathname === childPath ? "!font-medium text-primary" : "text-[#1c1c1a] hover:text-primary"}`}
-                                  onClick={() => setIsMobileMenuOpen(false)}
-                                >
-                                  {child.icon && <span className="flex h-4 w-4 items-center justify-center shrink-0">{child.icon}</span>}
-                                  <span>{child.label}</span>
-                                  {child.badge != null && child.badge > 0 && (
-                                    <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-medium bg-primary text-white">
-                                      {child.badge}
-                                    </span>
-                                  )}
-                                </Link>
-                              )
-                            })}
-                          </div>
-                        )
-                      }
-                      const linkActive = isSection(item.href)
-                      const link = (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          className={`block px-5 py-2 text-sm font-normal transition-colors ${linkActive ? "!font-medium text-primary" : "text-[#1c1c1a] hover:text-primary"}`}
-                          onClick={() => setIsMobileMenuOpen(false)}
-                        >
-                          {item.label}
-                        </Link>
-                      )
-                      if (!item.mega) return link
-                      // Op een telefoon is er geen breedte voor vier
-                      // kolommen naast elkaar, dus gaan ze onder elkaar
-                      // — maar pas na een tik.
-                      //
-                      // Twee raakdoelen in één rij: het label is een LINK
-                      // naar het overzicht (Producten = Alle producten,
-                      // zoals op desktop), de pijl ernaast klapt de
-                      // kolommen uit. Eén knop die allebei moest doen
-                      // was een gok; nu doet elk doel één ding.
-                      const megaOpen = openMobileMega === item.href
-                      const menu = navMenus && !navMenusFailed ? navMenus[item.mega] : null
-                      // Nog niet geladen of stuk: gewoon de link, zoals
-                      // de header was voordat dit menu bestond.
-                      if (!menu) return link
-                      return (
-                        <div key={item.href}>
-                          <div className="flex w-full items-center justify-between pr-2">
-                            <Link
-                              href={item.href}
-                              onClick={() => setIsMobileMenuOpen(false)}
-                              className={`flex min-h-[44px] flex-1 items-center px-5 text-sm font-normal transition-colors ${
-                                linkActive ? "!font-medium text-primary" : "text-[#1c1c1a] hover:text-primary"
-                              }`}
-                            >
-                              {item.label}
-                            </Link>
-                            <button
-                              type="button"
-                              aria-expanded={megaOpen}
-                              aria-label={megaOpen ? `${item.label}: inklappen` : `${item.label}: uitklappen`}
-                              onClick={() => setOpenMobileMega(megaOpen ? null : item.href)}
-                              className="flex h-11 w-11 shrink-0 items-center justify-center text-[#1c1c1a] hover:text-primary transition-colors"
-                            >
-                              <svg width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden="true" className={`shrink-0 transition-transform ${megaOpen ? "rotate-180" : ""}`}>
-                                <path d="M1 1l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                              </svg>
-                            </button>
-                          </div>
-                          {megaOpen && (
-                            <div className="pb-2">
-                              <MegaMenuMobileSections menu={menu} onNavigate={() => setIsMobileMenuOpen(false)} />
-                              <Link
-                                href={menu.allHref}
-                                className="block px-5 pt-3 pb-1 text-sm font-medium text-primary"
-                                onClick={() => setIsMobileMenuOpen(false)}
-                              >
-                                {menu.allLabel} →
-                              </Link>
-                            </div>
-                          )}
-                        </div>
-                      )
-                    })}
-                    {(!isLoggedIn || companies.length === 0) && (
-                      <>
-                        <div className="my-1 border-t border-border mx-5" />
-                        <Link
-                          href="/businesses/architects"
-                          className="block px-5 py-2 text-sm font-normal text-[#1c1c1a] hover:text-primary transition-colors"
-                          onClick={() => setIsMobileMenuOpen(false)}
-                        >
-                          {t("list_with_us")}
-                        </Link>
-                      </>
-                    )}
-                  </div>
-                </div>
-              )}
+              {/* Mobiel menu: een paneel van links (MobileNavDrawer) met de
+                  navigatie als boom, zoals de soortfilter in "Alle filters". */}
+              <MobileNavDrawer
+                open={isMobileMenuOpen}
+                onClose={() => setIsMobileMenuOpen(false)}
+                title="Menu"
+                nodes={resolvedNavLinks.map((item): NavNode => {
+                  if (isNavGroup(item)) {
+                    return {
+                      key: `g:${item.label}`,
+                      label: item.label,
+                      badge: item.children.reduce((sum, c) => sum + (c.badge ?? 0), 0),
+                      children: item.children.map((child) => ({
+                        key: child.href, label: child.label, href: child.href, icon: child.icon, badge: child.badge ?? undefined,
+                        active: pathname === child.href.split("?")[0],
+                      })),
+                    }
+                  }
+                  const menu = item.mega && navMenus && !navMenusFailed ? navMenus[item.mega] : null
+                  return {
+                    key: item.href,
+                    label: item.label,
+                    href: item.href,
+                    active: isSection(item.href),
+                    children: menu ? [
+                      ...menu.columns.map((col) => ({
+                        key: `${item.href}:${col.label}`,
+                        label: col.label,
+                        href: col.href,
+                        children: col.links.map((l) => ({ key: `${item.href}:${col.label}:${l.href}`, label: l.label, href: l.href })),
+                      })),
+                      { key: `${item.href}:all`, label: `${menu.allLabel} →`, href: menu.allHref, accent: true },
+                    ] : undefined,
+                  }
+                })}
+                footer={!isLoggedIn || companies.length === 0 ? [{ key: "list", label: t("list_with_us"), href: "/businesses/architects" }] : []}
+              />
 
               <Link href="/">
                 <img

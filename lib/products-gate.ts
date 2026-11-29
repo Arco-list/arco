@@ -16,6 +16,20 @@ import { notFound } from "next/navigation"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
 import { isAdminUser } from "@/lib/auth-utils"
 
+/** Is de bezoeker een admin? Voor de bewerkknop op merk- en collectiepagina's,
+ *  ook als die pagina's publiek worden. */
+export async function isProductsAdmin(): Promise<boolean> {
+  const supabase = await createServerSupabaseClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return false
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("user_types, admin_role")
+    .eq("id", user.id)
+    .maybeSingle()
+  return isAdminUser(profile?.user_types, profile?.admin_role)
+}
+
 export async function requireProductsAdmin(): Promise<void> {
   const supabase = await createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()

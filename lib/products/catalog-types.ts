@@ -93,6 +93,10 @@ export type CatalogProduct = {
   sourceImageUrl?: string | null
   /** De Arco-categorie, het laatste niveau (migratie 327). */
   categoryId: string | null
+  /** De prijs bij het merk (migratie 374), alleen als die getoond mag
+   *  worden: in euro's, een vast of vanaf-bedrag, niet ouder dan zes
+   *  maanden (zie getCollectionProducts). */
+  price?: { amount: number; from: boolean; observedAt: string } | null
 }
 
 export type CatalogProject = {

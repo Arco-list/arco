@@ -25,9 +25,12 @@ type Props = {
   copiedLabel: string
   shareTitle: string
   backHref?: string
+  /** Alleen voor admins: de pagina in de admin bewerken. */
+  editHref?: string | null
+  editLabel?: string
 }
 
-export function BrandSubNav({ sections, backLabel, shareLabel, copiedLabel, shareTitle, backHref = "/brands" }: Props) {
+export function BrandSubNav({ sections, backLabel, shareLabel, copiedLabel, shareTitle, backHref = "/brands", editHref = null, editLabel = "Bewerken" }: Props) {
   const [active, setActive] = useState<string>(sections[0]?.id ?? "details")
   const [direction, setDirection] = useState<"down" | "up">("down")
 
@@ -106,6 +109,15 @@ export function BrandSubNav({ sections, backLabel, shareLabel, copiedLabel, shar
           </div>
 
           <div className="sub-nav-actions">
+            {/* Alleen admins: dezelfde pagina in de bewerkmodus (admin). */}
+            {editHref && (
+              <Link href={editHref} className="filter-pill" aria-label={editLabel}>
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M11.5 1.5L14.5 4.5L5 14H2V11L11.5 1.5Z" />
+                </svg>
+                <span className="sub-nav-pill-label">{editLabel}</span>
+              </Link>
+            )}
             <button className="filter-pill" aria-label={shareLabel} onClick={() => void share()}>
               <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M11 6L11 2L7 2M11 2L5 8M6 3H3C1.89543 3 1 3.89543 1 5V12C1 13.1046 1.89543 14 3 14H10C11.1046 14 12 13.1046 12 12V9" />

@@ -238,6 +238,10 @@ function ProjectCard({
 }: ProjectCardProps) {
   const t = useTranslations("common")
   const locale = useLocale()
+  // Swipen op een touchscherm (geen pijlen daar): horizontaal vegen wisselt
+  // de foto; de tik die daarop volgt opent het project dan niet.
+  const touch = useRef<{ x: number; y: number } | null>(null)
+  const swiped = useRef(false)
   const photos = project.photos ?? []
   const hasMultiplePhotos = photos.length > 1
 
@@ -295,7 +299,21 @@ function ProjectCard({
         className="discover-card"
       >
         {/* Image */}
-        <div className="discover-card-image-wrap">
+        <div
+          className="discover-card-image-wrap"
+          style={{ touchAction: "pan-y" }}
+          onTouchStart={(e) => { const t0 = e.touches[0]; touch.current = t0 ? { x: t0.clientX, y: t0.clientY } : null; swiped.current = false }}
+          onTouchEnd={(e) => {
+            const start = touch.current, end = e.changedTouches[0]
+            touch.current = null
+            if (!start || !end || !hasMultiplePhotos || selectedSpace) return
+            const dx = end.clientX - start.x, dy = end.clientY - start.y
+            if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return
+            swiped.current = true
+            onNavigate(dx < 0 ? "next" : "prev", photos.length)
+          }}
+          onClickCapture={(e) => { if (swiped.current) { e.preventDefault(); e.stopPropagation(); swiped.current = false } }}
+        >
           <div className="discover-card-image-layer">
             {/*
               CLS fix: declare width/height so the browser reserves space

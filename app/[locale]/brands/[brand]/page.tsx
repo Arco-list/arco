@@ -5,7 +5,7 @@ import { notFound } from "next/navigation"
 import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
 import { Link } from "@/i18n/navigation"
-import { requireProductsAdmin } from "@/lib/products-gate"
+import { isProductsAdmin, requireProductsAdmin } from "@/lib/products-gate"
 import { activeCategories, categoryLabel, categoryTree, collectionKindsLabel, getBrandDealers, getBrandLocations, getBrandProjects, getCatalogBrands, getCatalogCategories, getCatalogCollections } from "@/lib/products/catalog"
 import { ProfessionalLocations } from "@/components/professional/professional-locations"
 import { BrandSubNav } from "@/components/brand/brand-sub-nav"
@@ -66,6 +66,8 @@ export default async function BrandPage({ params }: { params: Params }) {
         shareLabel={nl ? "Delen" : "Share"}
         copiedLabel={nl ? "Link gekopieerd" : "Link copied"}
         shareTitle={brand.name}
+        editHref={(await isProductsAdmin()) ? `/admin/brands/${brand.id}` : null}
+        editLabel={nl ? "Bewerken" : "Edit"}
       />
       <main className="wrap" style={{ paddingTop: 120, paddingBottom: 80 }}>
         <section id="details" className="professional-header">

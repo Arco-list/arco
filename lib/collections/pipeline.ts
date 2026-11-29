@@ -9,8 +9,8 @@ import { logger } from "@/lib/logger"
 import { imageSize } from "@/lib/images/image-size"
 import { syncBrandCategoriesFromCollections } from "@/lib/products/brand-categories"
 import { categoryLevels, syncCollectionSubgroups, type CategoryLevels, type CategoryRow } from "@/lib/products/collection-subgroups"
-import { fetchPage } from "@/lib/collections/fetch-page"
-import { absoluteHttpUrl, pageMainImage, slugify, storeRemoteImage, stripWww, syncCollectionCover, visionImage, type VisionImage } from "@/lib/collections/shared"
+import { fetchPage, fetchRawHtml } from "@/lib/collections/fetch-page"
+import { absoluteHttpUrl, isCutoutImage, pageMainImage, slugify, storeRemoteImage, structuredPrice, stripWww, syncCollectionCover, visionImage, type VisionImage } from "@/lib/collections/shared"
 import { regroupCandidates } from "@/lib/collections/families"
 import {
   MAX_OVERVIEW_PAGES, MAX_AMBIANCE_PHOTOS, MAX_DETAIL_PHOTOS, MAX_PHOTO_CANDIDATES,
@@ -46,6 +46,8 @@ const MAX_PRODUCT_IMAGES = 24
 /** Extra productbeelden (migratie 331) die per collectie worden opgeslagen;
  *  daarboven bewaren we de bron-URL, een script kan ze later kopiëren. */
 const MAX_EXTRA_PRODUCT_IMAGES = 40
+/** Productpagina's die we per collectie bezoeken voor een prijs. */
+const MAX_PRICE_PAGES = 12
 
 type Job = {
   id: string
@@ -567,7 +569,7 @@ async function stepEnrich(sb: any, job: Job, brand: Brand, deadline: number): Pr
       if (Date.now() > deadline - 30_000) { unfinished = true; break }
       if (b.kind === "read" && item.step === "reading") {
         if (!data) { item.step = "done"; item.failed = true; continue }
-        const photos = await applyRead(sb, colId, brand.id, data as CollectionRead, cats, Boolean(st.refreshText))
+        const photos = await applyRead(sb, colId, brand.id, data as CollectionRead, cats, Boolean(st.refreshText), () => { job.firecrawl_credits += 1 })
         // Alleen teksten vernieuwen: geen foto's opnieuw kiezen.
         if (st.textOnly) { item.step = "done"; continue }
         const { data: cover } = await sb.from("product_collection_photos").select("source_url").eq("collection_id", colId).eq("is_primary", true).maybeSingle()
@@ -575,6 +577,15 @@ async function stepEnrich(sb: any, job: Job, brand: Brand, deadline: number): Pr
         // Zelf opgehaald en als JPEG mee (zie visionImage); wat niet lukt valt
         // af, zodat de nummers in het antwoord bij de lijst blijven horen.
         let pairs = await visionPairs(first)
+        // Geen enkele foto te halen terwijl er wel kandidaten zijn: het merk
+        // weert de server (Nohrd). Vlag aan en deze collectie lokaal opnieuw.
+        if (pairs.length === 0 && first.length >= 2 && process.env.LOCAL_PIPELINE !== "1") {
+          await sb.from("brands").update({ fetch_local: true }).eq("id", brand.id)
+          logger.warn("Brand blocks the server: collection photos only locally", { brandId: brand.id, collectionId: colId })
+          item.step = "fetch"
+          st.runLocal = true
+          continue
+        }
         // Te weinig grote foto's (Occhio: alleen teasers van 445 px op de
         // collectiepagina): ook de productpagina's van de collectie lezen.
         if (pairs.filter((p) => isLarge(p.image)).length < MIN_LARGE_PHOTOS) {
@@ -614,7 +625,7 @@ async function stepEnrich(sb: any, job: Job, brand: Brand, deadline: number): Pr
     if (Date.now() > deadline - 30_000) break
     const { data: col } = await sb.from("product_collections").select("id, name, url").eq("id", colId).maybeSingle()
     if (!col?.url) { item.step = "done"; continue }
-    const page = await fetchPage(col.url, { maxChars: 50_000, mainContentOnly: true })
+    const page = await fetchPage(col.url, { maxChars: 50_000, mainContentOnly: true, firecrawlFullPage: true })
     if (page?.via === "firecrawl") job.firecrawl_credits += 1
     // Niet gelukt (vaak Firecrawl dat even weigert als er veel tegelijk
     // loopt): de volgende rondes nog twee keer proberen.
@@ -623,7 +634,16 @@ async function stepEnrich(sb: any, job: Job, brand: Brand, deadline: number): Pr
       if (item.attempts >= 3) { item.step = "done"; item.failed = true }
       continue
     }
-    readRequests.push(collectionReadRequest(`r_${colId}`, col.name, brand.name, page.url, page.text, page.images, cats.lines))
+    // De producten die er al zijn: dezelfde naam gebruiken, ook als de pagina
+    // ze in een andere taal noemt (anders een dubbel: Shelf en Regal Modul).
+    const { data: knownProducts } = await sb.from("products").select("name").eq("collection_id", colId).order("position")
+    // Beelden met de naam van de collectie in het adres vooraan: Claude ziet
+    // er hooguit 200, en op een pagina vol menu- en navigatiebeelden van
+    // andere collecties (mdf italia: 432 <img>) viel de galerij anders weg.
+    const tokens = slugify(col.name).split("-").filter((t) => t.length >= 3)
+    const own = (u: string) => tokens.length > 0 && tokens.every((t) => u.toLowerCase().includes(t))
+    const images = [...page.images.filter(own), ...page.images.filter((u) => !own(u))]
+    readRequests.push(collectionReadRequest(`r_${colId}`, col.name, brand.name, page.url, page.text, images, cats.lines, ((knownProducts ?? []) as Array<{ name: string }>).map((p) => p.name)))
     item.step = "reading"
   }
 
@@ -669,7 +689,7 @@ function readPrice(p: CollectionRead["products"][number], pageUrl: string | null
 }
 
 /** Velden, soorten en producten uit de collectiepagina; geeft de kandidaatfoto's terug. */
-async function applyRead(sb: any, colId: string, brandId: string, data: CollectionRead, cats: Cats, refreshText = false): Promise<string[]> {
+async function applyRead(sb: any, colId: string, brandId: string, data: CollectionRead, cats: Cats, refreshText = false, onCredit: () => void = () => {}): Promise<string[]> {
   const { data: col } = await sb.from("product_collections").select("url, description, designer, launch_year, category_id, materials, finishes, translations").eq("id", colId).maybeSingle()
   if (!col) return []
   const base = col.url ?? undefined
@@ -718,8 +738,8 @@ async function applyRead(sb: any, colId: string, brandId: string, data: Collecti
 
   // Producten: alleen nieuwe, herkend op naam en op productpagina. Van een
   // bekend product werken we alleen de prijs bij (migratie 374).
-  const { data: known } = await sb.from("products").select("id, slug, url, category_id").eq("collection_id", colId)
-  const knownRows = (known ?? []) as Array<{ id: string; slug: string; url: string | null; category_id: string | null }>
+  const { data: known } = await sb.from("products").select("id, slug, url, category_id, image_url").eq("collection_id", colId)
+  const knownRows = (known ?? []) as Array<{ id: string; slug: string; url: string | null; category_id: string | null; image_url: string | null }>
   const slugs = new Set(knownRows.map((p) => p.slug))
   const urls = new Set(knownRows.map((p) => p.url).filter(Boolean))
   const observedAt = new Date().toISOString()
@@ -738,13 +758,32 @@ async function applyRead(sb: any, colId: string, brandId: string, data: Collecti
       // kiezen) krijgt de soort die deze pagina noemt; een gekozen soort blijft.
       const kindId = p.kind_slug && cats.levels.isLeaf(cats.idBySlug.get(p.kind_slug)) ? cats.idBySlug.get(p.kind_slug)! : null
       const patch: Record<string, unknown> = { ...(price ?? {}), ...(existing && !existing.category_id && kindId ? { category_id: kindId } : {}) }
+      // Een productfoto die nog als link bij het merk staat (niet opgeslagen):
+      // nu alsnog opslaan, met de foto die deze pagina noemt (vrijstaand).
+      const pageImg = absoluteHttpUrl(p.image_url, base as any)
+      // Of: de huidige foto is een sfeerbeeld en de pagina heeft een
+      // vrijstaande (Sprintbok: eerst ingelezen met een sfeerfoto).
+      const replace = existing && pageImg && images < MAX_PRODUCT_IMAGES && (
+        !/supabase\.co/i.test(existing.image_url ?? "")
+        || (existing.image_url !== pageImg && (await isCutoutImage(pageImg)) === true && (await isCutoutImage(existing.image_url!)) === false)
+      )
+      if (existing && pageImg && replace) {
+        const stored = await storeRemoteImage(sb, upsize(pageImg), `product-families/${colId}/products`, `${existing.slug ?? slug}-cutout`)
+        if (stored) { images++; patch.image_url = stored; patch.source_image_url = pageImg }
+      }
       if (existing && Object.keys(patch).length > 0) await sb.from("products").update(patch).eq("id", existing.id)
       continue
     }
     slugs.add(slug)
     // Geen beeld op de collectiepagina maar wel een eigen pagina: het
     // hoofdbeeld van die pagina.
-    const img = absoluteHttpUrl(p.image_url, base as any) ?? (url ? await pageMainImage(url) : null)
+    let img = absoluteHttpUrl(p.image_url, base as any) ?? (url ? await pageMainImage(url) : null)
+    // Koos Claude een sfeerfoto terwijl er een vrijstaande bij de extra's
+    // staat: die als productfoto (vrijstaand in de kaart, sfeer in de galerij).
+    const extraUrls = (p.extra_image_urls ?? []).map((u) => absoluteHttpUrl(u, base as any)).filter((u): u is string => Boolean(u))
+    if (img && extraUrls.length > 0 && (await isCutoutImage(img)) === false) {
+      for (const u of extraUrls.slice(0, 2)) if ((await isCutoutImage(u)) === true) { img = u; break }
+    }
     const stored = img && images < MAX_PRODUCT_IMAGES ? await storeRemoteImage(sb, upsize(img), `product-families/${colId}/products`, slug) : null
     if (stored) images++
     const { data: inserted, error } = await sb.from("products").insert({
@@ -770,6 +809,20 @@ async function applyRead(sb: any, colId: string, brandId: string, data: Collecti
       if (copy) extraImages++
       await sb.from("product_photos").insert({ product_id: inserted.id, url: copy ?? src, source_url: src, position: j + 1 })
     }
+  }
+
+  // Prijzen die alleen op de productpagina staan (een webshop: Nohrd
+  // Sprintbok): de gestructureerde prijs van die pagina, zonder Claude.
+  // Alleen producten met een eigen pagina, hooguit twaalf per collectie.
+  const { data: unpriced } = await sb.from("products").select("id, url").eq("collection_id", colId).is("price_type", null).not("url", "is", null)
+  const ownPages = ((unpriced ?? []) as Array<{ id: string; url: string }>).filter((r) => r.url !== col.url && r.url !== base)
+  for (const r of ownPages.slice(0, MAX_PRICE_PAGES)) {
+    const page = await fetchRawHtml(r.url)
+    if (!page) continue
+    if (page.via === "firecrawl") onCredit()
+    const found = structuredPrice(page.html)
+    if (!found || !/^[A-Z]{3}$/.test(found.currency)) continue
+    await sb.from("products").update({ price_type: "fixed", price_amount: found.amount, price_currency: found.currency, price_country: null, price_source_url: r.url, price_observed_at: new Date().toISOString() }).eq("id", r.id)
   }
 
   await syncCollectionSubgroups(sb, colId, cats.levels)
@@ -872,8 +925,15 @@ export async function tickCollectionJobs(sb: any, options?: { holder?: string })
     const { data: claimed } = await claimQ.select("id")
     if (!claimed?.length) continue
     try {
-      const { data: brand } = await sb.from("brands").select("id, name, domain, website").eq("id", job.brand_id).maybeSingle()
+      const { data: brand } = await sb.from("brands").select("id, name, domain, website, fetch_local").eq("id", job.brand_id).maybeSingle()
       if (!brand) { await save(sb, job, { stage: "error", error: "Brand not found.", finished_at: now }); continue }
+      // Een merk dat de server weert (migratie 379): de taak wacht op een
+      // lokale ronde (pnpm pipeline:local) in plaats van hier te mislukken.
+      if (!local && brand.fetch_local) {
+        await sb.from("brand_collection_jobs").update({ state: { ...(job.state ?? {}), runLocal: true }, locked_until: null }).eq("id", job.id)
+        report.push({ id: job.id, kind: job.kind, stage: "waiting_local" })
+        continue
+      }
       if (job.kind === "inventory") await stepInventory(sb, job, brand, deadline)
       else await stepEnrich(sb, job, brand, deadline)
       report.push({ id: job.id, kind: job.kind, stage: job.stage })

@@ -96,7 +96,7 @@ export function overviewRequest(customId: string, brandName: string, pageUrl: st
         role: "user",
         content: `You are cataloguing the brand "${brandName}" for an editorial directory of interior and architecture products.
 
-Below is one page of the brand's website (text with [links](...) and ![images](...)), followed by every image URL found on the page. List the brand's COLLECTIONS on this page: the named product lines, series or families the brand itself uses ("Mito", "Sento", "b3", "Bart"). When the brand names each product individually instead of grouping them into lines (a fitness brand with a treadmill "IRENA" and a rowing machine "VARTA"), each named product counts as a collection.
+Below is one page of the brand's website (text with [links](...) and ![images](...)), followed by every image URL found on the page. List the brand's COLLECTIONS on this page: the named product lines, series or families the brand itself uses ("Mito", "Sento", "b3", "Bart"). When the brand names each product individually instead of grouping them into lines (a fitness brand with a treadmill "IRENA" and a rowing machine "VARTA"), each named product counts as a collection. When the brand groups named products into broader lines or ranges (Klafs: an "Interior Line" containing the saunas "GESA", "S11" and "AURA"), list the named products — not the line; the line is a grouping, like a category.
 
 Do NOT include: sizes, colours or variants of one line; generic categories ("Pendant lights", "Sofas", "Outdoor"); navigation and utility pages; seasonal groupings, yearly launches and presentations, also when named by a number or code ("Novelties 2026", "Collection #12", "S34/1"); accessories, spare parts, gift cards; other brands.
 
@@ -182,7 +182,10 @@ export const COLLECTION_READ_SCHEMA = {
   additionalProperties: false,
 } as const
 
-export function collectionReadRequest(customId: string, collectionName: string, brandName: string, pageUrl: string, text: string, images: string[], cats: CategoryLine[]): BatchRequest {
+export function collectionReadRequest(customId: string, collectionName: string, brandName: string, pageUrl: string, text: string, images: string[], cats: CategoryLine[], knownProducts: string[] = []): BatchRequest {
+  const known = knownProducts.length > 0
+    ? `\n\nProducts of this collection we already have — when the page shows one of these (also under another name or in another language, like "Regal Modul" for "Shelf"), return it under exactly this name:\n${knownProducts.slice(0, 60).map((n) => `- ${n}`).join("\n")}`
+    : ""
   return {
     custom_id: customId,
     params: {
@@ -206,7 +209,7 @@ Give:
 - products: the individual products of THIS collection the page lists (not colour, finish or size variants, not other collections or navigation, not small accessories such as cables, covers or spare parts). Modules and components that are sold separately under their own name — often with their own price, like the units of a modular wall or the elements of a modular sofa — ARE products. Sizes and versions of the same piece (Moon 60 / Moon 80 / Moon 120, a table in 200 and 240 cm, a lamp with a marble or a travertine base) are ONE product; when the whole collection is one piece in several sizes, return that one product under the collection's name: name in normal capitalisation without the brand name; url of its own page or null; image_url from the image list or null — the studio cut-out of THIS product (the piece alone on a plain white, grey or transparent background, as in a shop grid) when the list has one, a photo of it in a room only when there is no cut-out; extra_image_urls: up to 2 more images from the list that show THIS product from another angle or in another finish (not ambiance shots, not other products), else empty; variants: the sizes or versions folded into this product, as one short line ("Ø 60, 80, 120 cm", "2- and 3-seater", "marble or travertine base"), or null; kind_slug: the most specific kind slug from the category list for this one product (a lounge chair, a footstool), or null; price_type, price_amount, price_currency, price_country: the price the page shows for THIS product — price_type "fixed" for one price, "from" for a starting price ("from €2,400", or the lowest of several sizes or versions), "on_request" when the page says the price is on request or asks to contact a dealer for it (then price_amount null); price_amount as a plain number without thousands separators or currency sign (2400, 1295.5); price_currency as an ISO 4217 code (EUR, GBP, USD, DKK, CHF); price_country as an ISO 3166-1 alpha-2 code only when the page makes clear which country the price is for (a country selector, a local shop, a "prices for the Netherlands" note), else null. All four null when the page shows no price for the product — never guess or convert one. Page order, at most 40.
 - photos: the image URLs from the list that show THIS collection — interiors or settings with it in place, studio shots and details — excluding logos, icons, badges, people portraits, PDF thumbnails and images of other collections ("related", "you may also like"). Put interiors and real settings first. At most ${MAX_PHOTO_CANDIDATES}, copied exactly from the list.
 
-Page URL: ${pageUrl}
+Page URL: ${pageUrl}${known}
 
 Page content:
 ${text}

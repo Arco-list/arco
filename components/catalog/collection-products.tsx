@@ -15,7 +15,17 @@ import { ProductImage } from "@/components/catalog/product-image"
  * De hele tegel linkt naar het product bij het merk; geen apart icoon.
  */
 
-export type CollectionProductTile = { id: string; name: string; url: string | null; imageUrl: string | null; category: string | null }
+export type CollectionProductTile = {
+  id: string; name: string; url: string | null; imageUrl: string | null; category: string | null
+  /** Prijsindicatie bij het merk (alleen euro's, vers): "vanaf € 2.400". */
+  price?: { amount: number; from: boolean; observedAt: string } | null
+}
+
+/** "€ 2.400" of "vanaf € 2.400"; centen alleen als het bedrag die heeft. */
+function priceText(price: NonNullable<CollectionProductTile["price"]>, nl: boolean): string {
+  const amount = new Intl.NumberFormat(nl ? "nl-NL" : "en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: price.amount % 1 ? 2 : 0 }).format(price.amount)
+  return price.from ? `${nl ? "vanaf" : "from"} ${amount}` : amount
+}
 
 export function CollectionProducts({ products, brandName, locale }: { products: CollectionProductTile[]; brandName: string; locale: string }) {
   const grid = useRef<HTMLDivElement | null>(null)
@@ -49,7 +59,23 @@ export function CollectionProducts({ products, brandName, locale }: { products: 
                 {p.imageUrl && <ProductImage url={p.imageUrl} alt={p.name} />}
               </div>
               <h3 className="discover-card-title" style={{ marginTop: 12 }}>{p.name}</h3>
-              {p.category && <p className="discover-card-sub">{p.category}</p>}
+              {/* Soort · prijsindicatie; de herkomst van de prijs bij hover. */}
+              {(p.category || p.price) && (
+                <p className="discover-card-sub">
+                  {p.category}
+                  {p.category && p.price && " · "}
+                  {p.price && (
+                    <span
+                      style={{ fontVariantNumeric: "tabular-nums" }}
+                      title={nl
+                        ? `Prijs bij ${brandName}, ${new Date(p.price.observedAt).toLocaleDateString("nl-NL", { month: "long", year: "numeric" })}`
+                        : `Price at ${brandName}, ${new Date(p.price.observedAt).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}`}
+                    >
+                      {priceText(p.price, nl)}
+                    </span>
+                  )}
+                </p>
+              )}
             </>
           )
           return p.url

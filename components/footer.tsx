@@ -1,10 +1,30 @@
 "use client"
 
+import { useState, type ReactNode } from "react"
+import { ChevronDown } from "lucide-react"
 import { Link } from "@/i18n/navigation"
 import Image from "next/image"
 import { useTranslations } from "next-intl"
 import { LanguageSwitcher } from "@/components/language-switcher"
 import { useAuth } from "@/contexts/auth-context"
+
+/**
+ * Een kolom in de footer. Op desktop een kop met de links eronder; op een
+ * telefoon een uitklapbare rij met een pijltje (zoals JamesEdition), zodat
+ * de footer kort blijft.
+ */
+function FooterColumn({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="footer-col" data-open={open}>
+      <button type="button" className="footer-col-toggle arco-eyebrow footer-heading" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <span>{title}</span>
+        <ChevronDown size={18} className="footer-col-chevron" aria-hidden />
+      </button>
+      <div className="footer-col-links">{children}</div>
+    </div>
+  )
+}
 
 export function Footer() {
   const t = useTranslations("footer")
@@ -20,13 +40,24 @@ export function Footer() {
         .footer-top-grid { display: grid; grid-template-columns: 1.2fr 1.8fr; gap: 40px; padding-bottom: 40px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); margin-bottom: 28px; }
         .footer-links-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; }
         .footer-col { display: flex; flex-direction: column; gap: 8px; }
+        .footer-col-links { display: flex; flex-direction: column; gap: 8px; }
+        /* Desktop: de kop is gewoon een kop. */
+        .footer-col-toggle { display: flex; align-items: center; justify-content: space-between; margin: 0 0 6px; padding: 0; background: none; border: 0; text-align: left; cursor: default; }
+        .footer-col-chevron { display: none; }
         .footer-bottom-flex { display: flex; justify-content: space-between; align-items: center; }
         @media (max-width: 768px) {
           .footer-top-grid { grid-template-columns: 1fr !important; gap: 32px !important; }
-          .footer-links-grid { gap: 24px !important; }
+          /* Telefoon: elke kolom een uitklapbare rij met een lijn eronder. */
+          .footer-links-grid { grid-template-columns: 1fr !important; gap: 0 !important; }
+          .footer-col { gap: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+          .footer-col-toggle { width: 100%; box-sizing: border-box; padding: 20px 0; margin: 0; cursor: pointer; }
+          .footer-col-chevron { display: block; color: rgba(255, 255, 255, 0.85); transition: transform 0.2s; }
+          .footer-col[data-open="true"] .footer-col-chevron { transform: rotate(180deg); }
+          .footer-col-links { display: none; padding-bottom: 20px; gap: 12px; }
+          .footer-col[data-open="true"] .footer-col-links { display: flex; }
           .footer-bottom-flex { gap: 12px; }
         }
-        @media (max-width: 480px) { .footer-links-grid { grid-template-columns: 1fr !important; } }
+
       `}</style>
 
       <footer className="bg-[#161614] text-white/50 py-12 pb-8">
@@ -43,8 +74,7 @@ export function Footer() {
             </div>
 
             <div className="footer-links-grid">
-              <div className="footer-col">
-                <h4 className="arco-eyebrow footer-heading mb-1.5">{t("discover")}</h4>
+              <FooterColumn title={t("discover")}>
                 <Link href="/projects" className="footer-link">{tn("projects")}</Link>
                 <Link href="/professionals" className="footer-link">{tn("professionals")}</Link>
                 {/* Producten, merken en showrooms: alleen voor admins zolang
@@ -56,25 +86,23 @@ export function Footer() {
                     <Link href="/showrooms" className="footer-link">{tn("showrooms")}</Link>
                   </>
                 )}
-              </div>
+              </FooterColumn>
 
-              <div className="footer-col">
-                <h4 className="arco-eyebrow footer-heading mb-1.5">{t("businesses")}</h4>
+              <FooterColumn title={t("businesses")}>
                 <Link href="/businesses/architects" className="footer-link">{tn("for_architects")}</Link>
                 <Link href="/businesses/professionals" className="footer-link">{tn("for_professionals")}</Link>
                 {hasAdminRole && (
                   <Link href="/businesses/photography" className="footer-link">{tn("photography")}</Link>
                 )}
                 <Link href="/pricing" className="footer-link">{tn("pricing")}</Link>
-              </div>
+              </FooterColumn>
 
-              <div className="footer-col">
-                <h4 className="arco-eyebrow footer-heading mb-1.5">{t("company")}</h4>
+              <FooterColumn title={t("company")}>
                 <Link href="/about" className="footer-link">{t("about")}</Link>
                 <Link href="/help-center" className="footer-link">{t("help_faq")}</Link>
                 <Link href="/privacy" className="footer-link">{t("privacy")}</Link>
                 <Link href="/terms" className="footer-link">{t("terms")}</Link>
-              </div>
+              </FooterColumn>
             </div>
           </div>
 

@@ -6,12 +6,14 @@ import { notFound } from "next/navigation"
 import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
 import { Link } from "@/i18n/navigation"
-import { requireProductsAdmin } from "@/lib/products-gate"
+import { isProductsAdmin, requireProductsAdmin } from "@/lib/products-gate"
 import { activeCategories, categoryLabel, categoryTree, collectionKindsLabel, getBrandDealers, getBrandLocations, getCatalogCategories, getCatalogCollections, getCollectionPhotos, getCollectionProducts, getCollectionProjects } from "@/lib/products/catalog"
 import { BrandDealers } from "@/components/brand/brand-dealers"
 import { ProfessionalLocations } from "@/components/professional/professional-locations"
 import { ProjectCard, CollectionCard } from "@/components/catalog/catalog-cards"
 import { CollectionHero } from "@/components/catalog/collection-hero"
+import { CollectionGallery } from "@/components/catalog/collection-gallery"
+import { HeroPhotosButton } from "@/components/project/hero-photos-button"
 import { isCutoutPhoto, pickCollectionHero } from "@/lib/products/collection-hero"
 import { BrandLogo } from "@/components/brand/brand-logo"
 import { BrandSubNav } from "@/components/brand/brand-sub-nav"
@@ -108,7 +110,7 @@ export default async function CollectionPage({ params }: { params: Params }) {
         locale={locale}
         products={products.map((p) => {
           const cat = p.categoryId ? tree.byId.get(p.categoryId) : undefined
-          return { id: p.id, name: p.name, url: p.url, imageUrl: p.imageUrl, category: cat ? categoryLabel(cat, locale) : null }
+          return { id: p.id, name: p.name, url: p.url, imageUrl: p.imageUrl, category: cat ? categoryLabel(cat, locale) : null, price: p.price ?? null }
         })}
       />
     </section>
@@ -133,14 +135,8 @@ export default async function CollectionPage({ params }: { params: Params }) {
       <div className="section-header">
         <h2 className="arco-section-title">{nl ? "Foto's" : "Photos"}</h2>
       </div>
-      <div className="product-gallery">
-        {gallery.map((p, i) => (
-          <div key={p.id} className="product-gallery-item">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={p.url} alt={p.alt ?? collection.name} className="product-gallery-img" loading={i === 0 ? "eager" : "lazy"} />
-          </div>
-        ))}
-      </div>
+      {/* Raster met lightbox, zoals de foto's van een project. */}
+      <CollectionGallery photos={gallery.map((p) => ({ id: p.id, url: p.url, alt: p.alt }))} fallbackAlt={collection.name} />
     </section>
   )
 
@@ -167,13 +163,20 @@ export default async function CollectionPage({ params }: { params: Params }) {
         shareLabel={nl ? "Delen" : "Share"}
         copiedLabel={nl ? "Link gekopieerd" : "Link copied"}
         shareTitle={`${collection.name} — ${collection.brand.name}`}
+        editHref={(await isProductsAdmin()) ? `/admin/brands/${collection.brand.id}/collections/${collection.id}` : null}
+        editLabel={nl ? "Bewerken" : "Edit"}
       />
-      <main className="wrap" style={{ paddingTop: 120, paddingBottom: 80 }}>
+      <main className="wrap collection-page" style={{ paddingBottom: 80 }}>
         {/* Het beeld 4:3 links, logo, naam, soort en tekst rechts (desktop);
             op kleinere schermen onder elkaar, gecentreerd. Zonder beeld de
             gecentreerde kop. */}
         <section id="details" className={heroPhoto ? "collection-intro" : undefined}>
-          {heroPhoto && <CollectionHero layout="intro" src={heroPhoto.url} alt={heroPhoto.alt ?? collection.name} cutout={isCutoutPhoto(heroPhoto)} focus={heroPhoto.focus} />}
+          {heroPhoto && (
+            <CollectionHero layout="intro" src={heroPhoto.url} alt={heroPhoto.alt ?? collection.name} cutout={isCutoutPhoto(heroPhoto)} focus={heroPhoto.focus}>
+              {/* Zoals op een project: opent de foto's hieronder in de lightbox. */}
+              {gallery.length > 0 && <HeroPhotosButton />}
+            </CollectionHero>
+          )}
           <div className="professional-header">
             <Link href={`/brands/${collection.brand.slug}`} className="company-icon" aria-label={collection.brand.name} style={{ textDecoration: "none" }}>
               <BrandLogo logoUrl={collection.brand.logoUrl} name={collection.brand.name} />

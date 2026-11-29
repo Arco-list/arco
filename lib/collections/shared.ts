@@ -155,6 +155,56 @@ export async function visionImage(remoteUrl: string): Promise<VisionImage | null
   return jpeg ? { base64: jpeg.toString("base64"), mediaType: "image/jpeg", width, height } : null
 }
 
+/**
+ * Is dit een vrijstaande productfoto (het product alleen, op een effen
+ * lichte of doorzichtige achtergrond, zoals in een webshop)? Gemeten aan de
+ * rand van de foto: vrijwel overal dezelfde lichte kleur, of doorzichtig.
+ * null als de foto niet te halen of te lezen is.
+ */
+export async function isCutoutImage(remoteUrl: string): Promise<boolean | null> {
+  const res = await fetchImage(remoteUrl)
+  if (!res) return null
+  try {
+    const bytes = Buffer.from(await res.arrayBuffer())
+    const { default: sharp } = await import("sharp")
+    const { data, info } = await sharp(bytes).resize(64, 64, { fit: "fill" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    const px = (x: number, y: number) => { const i = (y * info.width + x) * 4; return [data[i], data[i + 1], data[i + 2], data[i + 3]] }
+    const border: number[][] = []
+    for (let i = 0; i < 64; i++) border.push(px(i, 0), px(i, 63), px(0, i), px(63, i))
+    const transparent = border.filter((p) => p[3] < 16).length
+    if (transparent / border.length > 0.6) return true
+    const opaque = border.filter((p) => p[3] >= 16)
+    const mean = [0, 1, 2].map((k) => opaque.reduce((n, p) => n + p[k], 0) / opaque.length)
+    if (!mean.every((v) => v > 200)) return false
+    const close = opaque.filter((p) => [0, 1, 2].every((k) => Math.abs(p[k] - mean[k]) <= 16)).length
+    return close / opaque.length > 0.85
+  } catch {
+    return null
+  }
+}
+
+/**
+ * De prijs uit de gestructureerde gegevens van een productpagina
+ * (product:price:amount, itemprop="price", JSON-LD offers): wat een
+ * webshop zelf als prijs opgeeft. Zonder Claude. null zonder prijs.
+ */
+export function structuredPrice(html: string): { amount: number; currency: string } | null {
+  const meta = (re: RegExp) => html.match(re)?.[1] ?? null
+  let amount = meta(/<meta[^>]+property=["']product:price:amount["'][^>]+content=["']([\d.,]+)["']/i)
+    ?? meta(/<meta[^>]+content=["']([\d.,]+)["'][^>]+property=["']product:price:amount["']/i)
+    ?? meta(/itemprop=["']price["'][^>]*content=["']([\d.,]+)["']/i)
+  let currency = meta(/<meta[^>]+property=["']product:price:currency["'][^>]+content=["']([A-Z]{3})["']/i)
+    ?? meta(/itemprop=["']priceCurrency["'][^>]*content=["']([A-Z]{3})["']/i)
+  if (!amount || !currency) {
+    for (const m of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+      const offer = m[1].match(/"price"\s*:\s*"?([\d.]+)"?[\s\S]{0,200}?"priceCurrency"\s*:\s*"([A-Z]{3})"|"priceCurrency"\s*:\s*"([A-Z]{3})"[\s\S]{0,200}?"price"\s*:\s*"?([\d.]+)"?/)
+      if (offer) { amount = offer[1] ?? offer[4]; currency = offer[2] ?? offer[3]; break }
+    }
+  }
+  const n = amount ? Number(amount.replace(/,(?=\d{2}$)/, ".").replace(/,/g, "")) : NaN
+  return Number.isFinite(n) && n > 0 && currency ? { amount: Math.round(n * 100) / 100, currency: currency.toUpperCase() } : null
+}
+
 export async function storeRemoteImage(supabase: any, remoteUrl: string, folder: string, name?: string): Promise<string | null> {
   try {
     const res = await fetchImage(remoteUrl)

@@ -1735,14 +1735,14 @@ footer .footer-heading {
   align-items: center;
   gap: 7px;
   font-family: var(--font-sans);
-  /* Same size as the header Menu pill (text-sm) on every breakpoint. */
-  font-size: 14px;
+  /* Even groot als Opslaan en Delen in de sub-nav (.filter-pill). */
+  font-size: 13px;
   font-weight: 400;
   color: #fff;
   background: rgba(0, 0, 0, .45);
   border: 1px solid rgba(255, 255, 255, .25);
-  border-radius: 100px;
-  padding: 8px 18px;
+  border-radius: 24px;
+  padding: 6px 14px;
   cursor: pointer;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -1753,15 +1753,17 @@ footer .footer-heading {
   /* Same box as the header's Menu pill (h-8 = 32px, text-sm, 12px
      side padding) and right-aligned to the same .wrap margin, so pill
      and Menu sit on one vertical line. Icon + label stay. */
+  /* Even hoog als de pillen in de sub-nav op mobiel (28px), met het
+     woord erbij; rechts op de lijn van de .wrap-marge. */
   .hero-photos-btn {
     right: 24px;
     bottom: 16px;
-    height: 32px;
-    padding: 0 12px;
+    height: 28px;
+    padding: 0 10px;
     gap: 6px;
     line-height: 1;
   }
-  .hero-photos-btn svg { width: 14px; height: 14px; }
+  .hero-photos-btn svg { width: 13px; height: 13px; }
 }
 @media (max-width: 480px) {
   /* .wrap drops to 16px on phones — follow it. */
@@ -2136,6 +2138,16 @@ footer .footer-heading {
   .edit-specs-bar:has(> :nth-child(7):last-child) {
     grid-template-columns: repeat(4, 1fr) !important;
   }
+}
+
+/* Telefoon: de detailsbalk van elke bewerkpagina (project, collectie,
+   merk) in twee kolommen met ruimte voor het EDIT-label en de omlijning
+   — stond alleen in de stylesheet van de projectbewerking, waardoor de
+   labels op de collectiepagina over de waarden vielen. */
+@media (max-width: 768px) {
+  .edit-specs-bar { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 84px 16px !important; padding: 36px 0 !important; }
+  .edit-specs-bar .spec-item-edit::before { inset: -36px -8px; }
+  .edit-specs-bar .spec-item-edit .ec-badge { top: -44px; }
 }
 
 /* iPad / desktop-wrap zone (769–1280px): floating EDIT badges + cell
@@ -6977,6 +6989,29 @@ body.no-scroll {
   right: 0;
 }
 
+/* Telefoon: de dropdowns van de filterbalk over de volle breedte, direct
+   onder de balk (header 57px + balk 61px), en scrollend als ze langer
+   zijn dan het scherm. Een eigen breedte (minWidth inline) telt hier niet. */
+@media (max-width: 768px) {
+  .discover-filter-bar .filter-dropdown {
+    position: fixed;
+    top: 118px;
+    left: 0;
+    right: 0;
+    width: 100vw;
+    min-width: 0 !important;
+    max-width: none;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    border-top: 0;
+    max-height: calc(100dvh - 118px);
+    overflow-y: auto;
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.08);
+  }
+  .discover-filter-bar .filter-dropdown[data-align="right"] { left: 0; right: 0; }
+}
+
 .filter-dropdown-option {
   display: flex;
   align-items: center;
@@ -7394,6 +7429,20 @@ body.no-scroll {
 
 .discover-drawer[data-open="true"] {
   transform: translateX(0);
+}
+
+/* Het hamburgermenu (MobileNavDrawer): dezelfde lade, boven de header
+   (z 300) en niet de volle breedte, zodat de pagina erachter zichtbaar
+   blijft — zoals bij JamesEdition. */
+.discover-drawer.mobile-nav-drawer { z-index: 1001; width: min(360px, 86vw); border-right: 1px solid var(--arco-rule); }
+.discover-drawer-backdrop:has(+ .mobile-nav-drawer) { z-index: 1000; }
+/* Kop van het paneel even hoog als de header (57px) en alles op de
+   pagina-marge (24px, op kleine telefoons 16px, zoals .wrap). */
+.mobile-nav-drawer .mobile-nav-head { height: 57px; box-sizing: border-box; padding: 0 24px; }
+.mobile-nav-drawer .mobile-nav-body { padding: 20px 24px 32px; }
+@media (max-width: 480px) {
+  .mobile-nav-drawer .mobile-nav-head { padding: 0 16px; }
+  .mobile-nav-drawer .mobile-nav-body { padding: 20px 16px 32px; }
 }
 
 @media (max-width: 768px) {
@@ -7826,6 +7875,13 @@ header[data-instant-colors="true"] * {
    rechts ernaast (desktop); kleiner eronder, gecentreerd. Een vaste
    verhouding in plaats van een brede hero: het focuspunt hoeft niet per
    schermbreedte te kloppen. */
+/* Collectiepagina: de inhoud onder de header + sub-nav. */
+.collection-page { padding-top: 120px; }
+/* Foto's bekijken in de hoek van het 4:3-beeld naast de tekst. */
+@media (min-width: 1025px) {
+  .collection-intro-media .hero-photos-btn { right: 16px; bottom: 16px; }
+}
+
 .collection-intro {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
@@ -7856,13 +7912,21 @@ header[data-instant-colors="true"] * {
   padding: 32px;
   mix-blend-mode: multiply;
 }
-@media (max-width: 900px) {
+/* Beeld boven de tekst op dezelfde breedte waarop producten en foto's naar
+   twee kolommen gaan (1024px), zodat de pagina in één keer omslaat. */
+@media (max-width: 1024px) {
   .collection-intro { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  /* Beeld boven de tekst: zoals een project direct onder de sub-nav
+     (120px padding min de header van 65px) en over de volle breedte. */
+  .collection-intro { margin-top: -55px; }
+  .collection-intro-media { margin-left: calc(50% - 50vw); margin-right: calc(50% - 50vw); }
   .collection-intro .professional-header { text-align: center; padding-top: 0; }
   .collection-intro .company-icon { justify-content: center; }
 }
 
 @media (max-width: 768px) {
+  /* Header is hier 57px. */
+  .collection-intro { margin-top: -63px; }
   .collection-hero { height: 52vh; min-height: 320px; }
   .sub-nav + .collection-hero { margin-top: 57px; }
   .collection-hero[data-fit="contain"] img { padding: 24px; }
@@ -7877,8 +7941,11 @@ header[data-instant-colors="true"] * {
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 12px;
 }
+@media (max-width: 1024px) {
+  .collection-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 768px) {
-  .collection-product-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .collection-product-grid { gap: 8px; }
 }
 
 .product-gallery {
@@ -7908,11 +7975,7 @@ header[data-instant-colors="true"] * {
   }
 }
 
-@media (max-width: 480px) {
-  .product-gallery {
-    columns: 1;
-  }
-}
+/* Op een telefoon twee kolommen, zoals de foto's van een project. */
 
 /* ═══════════════════════════════════════════════════════
    PRODUCT COLOR SWATCHES
@@ -8432,6 +8495,15 @@ header[data-instant-colors="true"] * {
 
 .discover-card-nav-arrow:hover {
   border-color: var(--arco-black);
+}
+
+/* Touchscherm (telefoon, tablet): geen pijlen, wel altijd de puntjes;
+   vegen wisselt de foto (projects-grid). Ook de lightbox zonder pijlen:
+   daar wordt al geveegd. */
+@media (hover: none) and (pointer: coarse) {
+  .discover-card .discover-card-nav-arrows { display: none; }
+  .discover-card .discover-card-dots { opacity: 1; }
+  .lightbox .lightbox-prev, .lightbox .lightbox-next { display: none; }
 }
 
 /* Card photo dots */

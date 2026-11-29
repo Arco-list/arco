@@ -104,6 +104,8 @@ function BrandDomainCell({ domain, website, onSave }: { domain: string | null; w
 /** Voortgang van de collectiepijplijn (migratie 325) in de Collection-kolom. */
 const JOB_ACTIVE = (j: AdminBrandRow["collection_job"]) => Boolean(j && j.stage !== "done" && j.stage !== "error")
 function jobLabel(j: NonNullable<AdminBrandRow["collection_job"]>): string {
+  // Het merk weert de server: de taak wacht op een lokale ronde.
+  if (j.local) return "Local run needed (pnpm pipeline:local)"
   if (j.kind === "enrich") return j.total ? `Fetching ${j.done}/${j.total}` : "Fetching…"
   switch (j.stage) {
     case "queued": return "Queued…"

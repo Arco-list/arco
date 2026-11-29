@@ -108,7 +108,7 @@ export type CollectionEditProduct = {
   price_type?: "fixed" | "from" | "on_request" | null; price_amount?: number | null; price_currency?: string | null; price_country?: string | null
 }
 
-/** "€ 2.400", "From € 2.400 · NL", "Price on request"; null zonder prijs. */
+/** "€ 2.400", "from € 2.400", "Price on request"; null zonder prijs. */
 function priceLabel(p: CollectionEditProduct): string | null {
   if (p.price_type === "on_request") return "Price on request"
   if (!p.price_type || p.price_amount == null || !p.price_currency) return null
@@ -118,7 +118,7 @@ function priceLabel(p: CollectionEditProduct): string | null {
   } catch {
     amount = `${p.price_currency} ${p.price_amount}`
   }
-  return `${p.price_type === "from" ? "From " : ""}${amount}${p.price_country ? ` · ${p.price_country}` : ""}`
+  return `${p.price_type === "from" ? "from " : ""}${amount}`
 }
 
 type Props = { brand: CollectionEditBrand; collection: CollectionEditCollection; photos: CollectionEditPhoto[]; applied: CollectionEditApplied[]; categories: CollectionEditCategory[]; kindIds: string[]; products: CollectionEditProduct[] }
@@ -126,7 +126,9 @@ type Props = { brand: CollectionEditBrand; collection: CollectionEditCollection;
 // Mirrors the photo grid of the former admin product page.
 const PHOTO_GRID_CSS = `
   .photo-edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-  @media (max-width: 768px) { .photo-edit-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; } }
+  /* Zoals de foto's op de projectbewerking: twee kolommen op een telefoon;
+     minmax(0, …) zodat een lange productnaam de kolom niet oprekt. */
+  @media (max-width: 768px) { .photo-edit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }
   .photo-edit-thumb { position: relative; aspect-ratio: 4/3; overflow: hidden; background: #f0f0ee; border-radius: 4px; }
   .photo-edit-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; background: #f0f0ee; }
   .photo-tile-btn { position: absolute; top: 8px; width: 30px; height: 30px; border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); color: #fff; border: 1px solid rgba(255,255,255,.2); cursor: pointer; opacity: 0; transition: opacity .15s, background .12s; z-index: 2; padding: 0; }
@@ -652,12 +654,14 @@ export function CollectionEditClient({ brand, collection, photos, applied, categ
                   </a>
                 )}
               </div>
-              {/* De Arco-categorie, het laatste niveau. */}
-              <p className="discover-card-sub" style={p.category_id ? undefined : { color: "#b0b0ae" }}>
-                {(() => { const c = p.category_id ? categories.find((x) => x.id === p.category_id) : null; return c ? categoryName(c) : "No category" })()}
+              {/* De Arco-categorie (het laatste niveau) · de prijs bij het merk,
+                  zoals op de collectiepagina. */}
+              <p className="discover-card-sub">
+                <span style={p.category_id ? undefined : { color: "#b0b0ae" }}>
+                  {(() => { const c = p.category_id ? categories.find((x) => x.id === p.category_id) : null; return c ? categoryName(c) : "No category" })()}
+                </span>
+                {priceLabel(p) && <span style={{ fontVariantNumeric: "tabular-nums" }}>{" · "}{priceLabel(p)}</span>}
               </p>
-              {/* De prijs van de merkpagina, alleen hier ter controle. */}
-              {priceLabel(p) && <p className="discover-card-sub" style={{ fontVariantNumeric: "tabular-nums" }}>{priceLabel(p)}</p>}
             </div>
           ))}
         </div>

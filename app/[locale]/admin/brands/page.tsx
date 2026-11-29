@@ -47,7 +47,7 @@ export type AdminBrandRow = {
   /** Naam van de eigenaar als het merk geclaimd is. */
   owner_name: string | null
   /** Laatste taak van de collectiepijplijn (migratie 325), voor de voortgang in de kolom. */
-  collection_job: { kind: "inventory" | "enrich"; stage: string; done: number; total: number; error: string | null } | null
+  collection_job: { kind: "inventory" | "enrich"; stage: string; done: number; total: number; error: string | null; /** Wacht op pnpm pipeline:local (migratie 379). */ local?: boolean } | null
   /** Gevonden kandidaat-collecties die nog niet gekozen zijn. */
   candidates_found: number
   created_at: string
@@ -76,14 +76,14 @@ export default async function AdminBrandsPage() {
   ])
   // Collectiepijplijn: de laatste taak per merk en wat er nog te kiezen is.
   const [{ data: jobRows }, { data: candidateRows }, { data: photoTags }] = await Promise.all([
-    selectAll(() => supabase.from("brand_collection_jobs").select("brand_id, kind, stage, progress_done, progress_total, error, created_at").order("created_at", { ascending: false }).order("id")),
+    selectAll(() => supabase.from("brand_collection_jobs").select("brand_id, kind, stage, progress_done, progress_total, error, created_at, state").order("created_at", { ascending: false }).order("id")),
     selectAll(() => supabase.from("brand_collection_candidates").select("brand_id").eq("status", "found").order("brand_id").order("id")),
     // Merkstippen op projectfoto's, met het project van de foto.
     selectAll(() => supabase.from("project_photo_brand_tags").select("brand_id, photo:project_photos!inner(project_id)").order("id")),
   ])
   const jobByBrand = new Map<string, AdminBrandRow["collection_job"]>()
-  for (const j of (jobRows ?? []) as Array<{ brand_id: string; kind: "inventory" | "enrich"; stage: string; progress_done: number; progress_total: number; error: string | null }>) {
-    if (!jobByBrand.has(j.brand_id)) jobByBrand.set(j.brand_id, { kind: j.kind, stage: j.stage, done: j.progress_done, total: j.progress_total, error: j.error })
+  for (const j of (jobRows ?? []) as Array<{ brand_id: string; kind: "inventory" | "enrich"; stage: string; progress_done: number; progress_total: number; error: string | null; state: { runLocal?: boolean } | null }>) {
+    if (!jobByBrand.has(j.brand_id)) jobByBrand.set(j.brand_id, { kind: j.kind, stage: j.stage, done: j.progress_done, total: j.progress_total, error: j.error, local: Boolean(j.state?.runLocal) })
   }
   const foundByBrand = new Map<string, number>()
   for (const c of (candidateRows ?? []) as Array<{ brand_id: string }>) foundByBrand.set(c.brand_id, (foundByBrand.get(c.brand_id) ?? 0) + 1)

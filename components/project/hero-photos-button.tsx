@@ -22,7 +22,7 @@ export function HeroPhotosButton() {
       className="hero-photos-btn"
       onClick={() => window.dispatchEvent(new CustomEvent("arco:open-photo-tour"))}
     >
-      <Images size={14} />
+      <Images size={13} />
       {t("view_photos")}
     </button>
   )

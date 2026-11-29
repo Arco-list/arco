@@ -38,13 +38,26 @@ function useTrimmed(url: string | null): Fit {
         const pctx = probe.getContext("2d", { willReadFrequently: true })!
         pctx.drawImage(img, 0, 0, sw, sh)
         const data = pctx.getImageData(0, 0, sw, sh).data
+        // De achtergrond uit de vier hoeken: zijn die gelijk, dan is het een
+        // effen studio-achtergrond (wit, of lichtgrijs zoals bij Nohrd:
+        // 246/245/242) en is alles in die kleur rand. Anders: (bijna) wit.
+        const at = (x: number, y: number) => { const i = (y * sw + x) * 4; return [data[i], data[i + 1], data[i + 2], data[i + 3]] }
+        const corners = [at(0, 0), at(sw - 1, 0), at(0, sh - 1), at(sw - 1, sh - 1)]
+        const opaque = corners.filter((c) => c[3] >= 16)
+        const uniform = opaque.length === 4 && [0, 1, 2].every((k) => Math.max(...opaque.map((c) => c[k])) - Math.min(...opaque.map((c) => c[k])) <= 14)
+        const bg = uniform ? [0, 1, 2].map((k) => opaque.reduce((n, c) => n + c[k], 0) / 4) : null
+        // Een effen achtergrond telt alleen als die licht is (een studiowand,
+        // geen donkere sfeerfoto met een egale hoek).
+        const lightBg = bg && bg.every((v) => v > 200) ? bg : null
         let x0 = sw, y0 = sh, x1 = -1, y1 = -1
         for (let y = 0; y < sh; y++) {
           for (let x = 0; x < sw; x++) {
             const i = (y * sw + x) * 4
             const a = data[i + 3]
-            // Inhoud: niet doorzichtig en niet (bijna) wit.
-            const blank = a < 16 || (data[i] > 242 && data[i + 1] > 242 && data[i + 2] > 242)
+            // Inhoud: niet doorzichtig, en niet de achtergrondkleur (of bijna wit).
+            const blank = a < 16
+              || (data[i] > 242 && data[i + 1] > 242 && data[i + 2] > 242)
+              || (lightBg !== null && Math.abs(data[i] - lightBg[0]) <= 14 && Math.abs(data[i + 1] - lightBg[1]) <= 14 && Math.abs(data[i + 2] - lightBg[2]) <= 14)
             if (!blank) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
           }
         }

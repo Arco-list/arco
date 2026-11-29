@@ -5,6 +5,7 @@
   "scripts": {
     "build": "next build",
     "build:check": "NEXT_DIST_DIR=.next-verify next build",
+    "pipeline:local": "npx tsx --conditions=react-server --tsconfig tsconfig.json scripts/pipeline-local.mts",
     "test": "node --test 'lib/**/*.test.ts'",
     "dev": "next dev --turbopack",
     "dev:webpack": "next dev",

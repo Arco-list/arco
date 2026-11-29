@@ -211,9 +211,42 @@ function clientRendered(html: string): boolean {
 
 const isShopify = (html: string) => /cdn\.shopify\.com|\/cdn\/shop\/|Shopify\.theme|shopify-section/.test(html)
 
+/**
+ * De ruwe HTML van een pagina (voor gestructureerde gegevens zoals de prijs
+ * van een webshop): eerst gratis, anders via Firecrawl (1 credit) als de
+ * sleutel er is. null als het niet lukt.
+ */
+export async function fetchRawHtml(url: string): Promise<{ html: string; via: "fetch" | "firecrawl" } | null> {
+  for (const ua of USER_AGENTS) {
+    try {
+      const res = await fetch(url, { headers: { "User-Agent": ua, Accept: "text/html,application/xhtml+xml", "Accept-Language": "en,nl;q=0.8" }, redirect: "follow", signal: AbortSignal.timeout(20000), cache: "no-store" })
+      if (!res.ok || !(res.headers.get("content-type") ?? "").includes("html")) continue
+      const html = await res.text()
+      if (BLOCKED.test(html.slice(0, 3000))) continue
+      return { html, via: "fetch" }
+    } catch {
+      // volgende identificatie, anders Firecrawl
+    }
+  }
+  const key = process.env.FIRECRAWL_API_KEY
+  if (!key) return null
+  try {
+    const doc = await new Firecrawl({ apiKey: key }).scrape(url, { formats: ["rawHtml"], timeout: 45000, waitFor: 2000 }) as any
+    const html = (doc?.rawHtml ?? "") as string
+    return html ? { html, via: "firecrawl" } : null
+  } catch (err) {
+    logger.warn("Firecrawl raw scrape failed", { url, error: err instanceof Error ? err.message : String(err) })
+    return null
+  }
+}
+
 export async function fetchPage(
   url: string,
-  opts: { maxChars: number; mainContentOnly?: boolean; firecrawlKey?: string; /** Meteen Firecrawl: sites die hun raster pas in de browser laden terwijl de HTML vol genoeg lijkt (minotti.com). */ render?: boolean },
+  opts: { maxChars: number; mainContentOnly?: boolean; firecrawlKey?: string; /** Meteen Firecrawl: sites die hun raster pas in de browser laden terwijl de HTML vol genoeg lijkt (minotti.com). */ render?: boolean
+    /** Firecrawl de hele pagina laten geven, ook met mainContentOnly: een
+     *  webshopcarrousel met prijzen telt voor Firecrawl niet als
+     *  hoofdinhoud (Nohrd: 6 prijzen weg). */
+    firecrawlFullPage?: boolean },
 ): Promise<FetchedPage | null> {
   // 1. Gratis, met elke identificatie één keer.
   for (const ua of opts.render ? [] : USER_AGENTS) {
@@ -251,7 +284,7 @@ export async function fetchPage(
       formats: ["markdown", "links", "images"],
       timeout: 45000,
       waitFor: 4000,
-      onlyMainContent: Boolean(opts.mainContentOnly),
+      onlyMainContent: Boolean(opts.mainContentOnly) && !opts.firecrawlFullPage,
     }) as any
     const text = ((doc?.markdown ?? "") as string).slice(0, opts.maxChars)
     const images = Array.from(new Set(((doc?.images ?? []) as string[]).map((u) => absoluteHttpUrl(u, url)).filter((u): u is string => Boolean(u) && !/\.svg(\?|$)/i.test(u as string))))

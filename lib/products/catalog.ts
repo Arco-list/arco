@@ -173,12 +173,19 @@ export async function getCatalogBrands(): Promise<CatalogBrand[]> {
 export async function getCollectionProducts(collectionId: string): Promise<CatalogProduct[]> {
   const supabase = createServiceRoleSupabaseClient() as any
   const [{ data }, { data: shot }] = await Promise.all([
-    supabase.from("products").select("id, name, url, image_url, source_image_url, category_id").eq("collection_id", collectionId).order("position"),
+    supabase.from("products").select("id, name, url, image_url, source_image_url, category_id, price_type, price_amount, price_currency, price_observed_at").eq("collection_id", collectionId).order("position"),
     // Terugval voor een product zonder eigen beeld: de productfoto van de collectie.
     supabase.from("product_collection_photos").select("url").eq("collection_id", collectionId).eq("kind", "product").order("order_index").limit(1).maybeSingle(),
   ])
   const fallback: string | null = shot?.url ?? null
-  return ((data ?? []) as any[]).map((p) => ({ id: p.id, name: p.name, url: p.url ?? null, imageUrl: p.image_url ?? fallback, sourceImageUrl: p.source_image_url ?? null, categoryId: p.category_id ?? null }))
+  // Een prijs tonen we als indicatie: alleen in euro's (niet omrekenen),
+  // vast of "vanaf" (op aanvraag niet), en niet ouder dan zes maanden.
+  const freshSince = Date.now() - 183 * 86_400_000
+  const priceOf = (p: any) => (p.price_currency === "EUR" && (p.price_type === "fixed" || p.price_type === "from") && Number(p.price_amount) > 0
+    && p.price_observed_at && new Date(p.price_observed_at).getTime() >= freshSince)
+    ? { amount: Number(p.price_amount), from: p.price_type === "from", observedAt: p.price_observed_at as string }
+    : null
+  return ((data ?? []) as any[]).map((p) => ({ id: p.id, name: p.name, url: p.url ?? null, imageUrl: p.image_url ?? fallback, sourceImageUrl: p.source_image_url ?? null, categoryId: p.category_id ?? null, price: priceOf(p) }))
 }
 
 export async function getCollectionPhotos(collectionId: string): Promise<Array<{ id: string; url: string; sourceUrl: string | null; alt: string | null; isPrimary: boolean; kind: string | null; width: number | null; height: number | null; focus: { x: number; y: number } | null }>> {
