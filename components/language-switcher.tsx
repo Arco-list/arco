@@ -17,6 +17,41 @@ const flags: Record<string, React.ReactNode> = {
   en: <FlagGB size={18} />,
 }
 
+/** Naar dezelfde pagina in een andere taal (zelfde land): /nl-nl/x ↔ /en-nl/x. */
+export function switchLocaleTo(newLocale: string) {
+  const path = stripLocaleSegment(window.location.pathname)
+  window.location.href = `/${localeSegment(newLocale)}${path === "/" ? "" : path}${window.location.search}`
+}
+
+/** Land en taal als twee regels, voor onderaan het mobiele menu. */
+export function MobileRegionChoice() {
+  const locale = useLocale()
+  return (
+    <div style={{ borderTop: "1px solid var(--arco-rule)", marginTop: 16, padding: "16px 20px 8px" }}>
+      <p style={{ margin: "0 0 10px", fontSize: 11, letterSpacing: ".08em", textTransform: "uppercase", color: "#a1a1a0" }}>
+        {locale === "nl" ? "Land en taal" : "Country and language"}
+      </p>
+      <p className="text-sm" style={{ margin: "0 0 10px", color: "#1c1c1a", display: "flex", alignItems: "center", gap: 8 }}>
+        <Globe size={14} /> {locale === "nl" ? "Nederland" : "Netherlands"}
+      </p>
+      <div style={{ display: "flex", gap: 8 }}>
+        {languages.map((lang) => (
+          <button
+            key={lang.code}
+            type="button"
+            onClick={() => { if (lang.code !== locale) switchLocaleTo(lang.code) }}
+            className="filter-pill"
+            data-active={lang.code === locale ? "true" : undefined}
+            style={{ fontSize: 13 }}
+          >
+            {lang.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function LanguageSwitcher() {
   const locale = useLocale()
   const [open, setOpen] = useState(false)

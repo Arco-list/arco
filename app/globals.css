@@ -8527,10 +8527,14 @@ header[data-instant-colors="true"] * {
 .discover-card-image-layer img.card-slide-out-next { animation-name: cardSlideOutToLeft; animation-fill-mode: both; }
 .discover-card-image-layer img.card-slide-in-prev  { animation-name: cardSlideInFromLeft; }
 .discover-card-image-layer img.card-slide-out-prev { animation-name: cardSlideOutToRight; animation-fill-mode: both; }
-@keyframes cardSlideInFromRight { from { transform: translateX(100%); } to { transform: translateX(0); } }
-@keyframes cardSlideOutToLeft   { from { transform: translateX(0); } to { transform: translateX(-100%); } }
-@keyframes cardSlideInFromLeft  { from { transform: translateX(-100%); } to { transform: translateX(0); } }
-@keyframes cardSlideOutToRight  { from { transform: translateX(0); } to { transform: translateX(100%); } }
+/* Met `translate`, niet `transform`: de zoom bij hover (transform: scale)
+   blijft zo tijdens het schuiven staan. Met transform viel de zoom weg
+   tijdens de animatie en kwam hij aan het eind terug — de foto leek dan na
+   het schuiven nog even te vergroten. */
+@keyframes cardSlideInFromRight { from { translate: 100% 0; } to { translate: 0 0; } }
+@keyframes cardSlideOutToLeft   { from { translate: 0 0; } to { translate: -100% 0; } }
+@keyframes cardSlideInFromLeft  { from { translate: -100% 0; } to { translate: 0 0; } }
+@keyframes cardSlideOutToRight  { from { translate: 0 0; } to { translate: 100% 0; } }
 @media (prefers-reduced-motion: reduce) {
   .discover-card-image-layer img.card-slide { animation-duration: 0.01s; }
 }

@@ -18,7 +18,6 @@ import { useAuth } from "@/contexts/auth-context";
 import { useLoginModal } from "@/contexts/login-modal-context";
 // CompanySwitcher functionality is now integrated into the dropdown menu
 import { getUserCompaniesAction, switchCompanyAction } from "@/app/dashboard/company/actions";
-import { HeaderLanguageSwitcher } from "@/components/header-language-switcher";
 import { MegaMenuPanel, menuRows, useNavMenus, type MegaKey } from "@/components/header-mega-menu";
 import { ArcoPublicLockup } from "@/components/brand/arco-public-wordmark";
 import { editionOfPath, PUBLIC_HOME, PUBLIC_PROJECTS } from "@/lib/edition";
@@ -796,29 +795,19 @@ export function Header({ transparent = false, maxWidth = "max-w-[1800px]", navLi
               </div>
             </div>
 
-            {/* Right: List with us / Create your company + Language + Search + Menu */}
+            {/* Right: Search + Menu */}
             <div className="relative flex items-center justify-end gap-3" onMouseEnter={closeMega}>
-              {/* List with us — desktop only. Shown to logged-out visitors
-                  and to signed-in users without a company. Always routes to
-                  /businesses/architects; the CTA on that page owns opening
-                  the create-company popup. */}
-              {(!isLoggedIn || companies.length === 0) && (
-                <Link
-                  href="/businesses/architects"
-                  className={`header-rule hidden md:inline-flex items-center h-8 text-sm font-normal whitespace-nowrap transition-colors ${
-                    isLightHeader ? "text-white/80 hover:text-white" : "text-[#1c1c1a] hover:text-primary"
-                  }`}
-                >
-                  {t("list_with_us")}
-                </Link>
-              )}
-              {/* Language Switcher */}
-              <HeaderLanguageSwitcher isLight={isLightHeader} />
-              {/* Search Icon */}
+              {/* Land en taal staan in de footer en onderaan het mobiele
+                  menu: de herkenning (browsertaal, land) klopt meestal, dus
+                  de keuze hoeft niet in de balk. */}
+              {/* Zoeken — op desktop een kader met label, zoals het menu met
+                  de naam ernaast; op een telefoon alleen het pictogram. */}
               <button
                 onClick={toggleSearch}
-                className={`header-rule flex items-center justify-center h-8 transition-colors ${
-                  isLightHeader ? "text-white/80 hover:text-white" : "text-[#1c1c1a] hover:text-primary"
+                className={`flex items-center justify-center gap-2 h-8 transition-colors md:rounded-full md:border md:px-3 ${
+                  isLightHeader
+                    ? "text-white/80 hover:text-white md:border-white/30 md:text-white md:hover:bg-white/10"
+                    : "text-[#1c1c1a] hover:text-primary md:border-[#e5e5e4] md:hover:bg-[#f5f5f4] md:hover:text-[#1c1c1a]"
                 }`}
                 aria-label="Search"
               >
@@ -826,6 +815,7 @@ export function Header({ transparent = false, maxWidth = "max-w-[1800px]", navLi
                   <circle cx="6.5" cy="6.5" r="5" stroke="currentColor" strokeWidth="1.5"/>
                   <path d="M10 10L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
                 </svg>
+                <span className="text-sm font-normal hidden md:inline">{navLocale === "nl" ? "Zoeken" : "Search"}</span>
               </button>
 
               {/* Account menu button */}

@@ -1,5 +1,6 @@
 "use client"
 
+import { MobileRegionChoice } from "@/components/language-switcher"
 import { useEffect, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { X } from "lucide-react"
@@ -113,6 +114,7 @@ export function MobileNavDrawer({ open, onClose, title, nodes, footer }: {
               {footer.map((n) => row(n, 0))}
             </div>
           )}
+          <MobileRegionChoice />
         </div>
       </aside>
     </>,

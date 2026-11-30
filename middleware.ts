@@ -3,7 +3,8 @@ import createMiddleware from "next-intl/middleware"
 
 import { updateSession } from "@/lib/supabase/middleware"
 import { routing } from "@/i18n/routing"
-import { locales, defaultLocale, LOCALE_SEGMENT, type Locale } from "@/i18n/config"
+import { locales, defaultLocale, LOCALE_SEGMENT, resolveLocale, type Locale } from "@/i18n/config"
+import { isLiveCountryCode } from "@/lib/countries"
 
 const intlMiddleware = createMiddleware(routing)
 
@@ -27,8 +28,14 @@ const PREFIXES = locales.map((l) => `/${LOCALE_SEGMENT[l]}`)
  * to defaultLocale = 'nl', which is not what we want.
  */
 function resolveInitialLocale(request: NextRequest): Locale {
+  // Het land van de bezoeker (Vercel leest het uit het IP). Alleen bij dit
+  // eerste bezoek zonder taalsegment: een adres met een land erin wordt nooit
+  // overschreven, en een land dat niet live is valt terug op Nederland
+  // (i18n/config.ts: resolveLocale). Nu is er alleen Nederland.
+  const ipCountry = request.headers.get("x-vercel-ip-country")
+  const visitorCountry = ipCountry && isLiveCountryCode(ipCountry) ? ipCountry : null
   const header = request.headers.get("accept-language")
-  if (!header) return defaultLocale
+  if (!header) return resolveLocale(visitorCountry, defaultLocale)
 
   // Parse "en-US,en;q=0.9,de;q=0.8" into [{tag, q}, …] sorted by q desc.
   const tags = header
@@ -44,13 +51,13 @@ function resolveInitialLocale(request: NextRequest): Locale {
 
   for (const { tag } of tags) {
     const primary = tag.split("-")[0]
-    if (primary === "nl") return "nl"
-    if (primary === "en") return "en"
+    if (primary === "nl") return resolveLocale(visitorCountry, "nl")
+    if (primary === "en") return resolveLocale(visitorCountry, "en")
   }
 
   // Header was sent but doesn't include nl or en — non-Dutch-speaking
   // user (German, French, etc). Default them to English.
-  return "en"
+  return resolveLocale(visitorCountry, "en")
 }
 
 export async function middleware(request: NextRequest) {
