@@ -34,6 +34,8 @@ export type ResolvedAddress = {
   postalCode: string | null
   stateRegion: string | null
   country: string | null
+  /** ISO 3166-1 alpha-2 ("NL", "AE"): projects.country_code (migratie 385). */
+  countryCode: string | null
   placeId: string
   latitude: number | null
   longitude: number | null
@@ -111,13 +113,14 @@ export async function resolveAddressDetails(placeId: string): Promise<ResolvedAd
     let postalCode: string | null = null
     let stateRegion: string | null = null
     let country: string | null = null
+    let countryCode: string | null = null
     let street = ""
     let streetNumber = ""
     for (const comp of place.address_components ?? []) {
       if (comp.types.includes("locality")) city = comp.long_name
       if (comp.types.includes("postal_code")) postalCode = comp.long_name
       if (comp.types.includes("administrative_area_level_1")) stateRegion = comp.long_name
-      if (comp.types.includes("country")) country = comp.long_name
+      if (comp.types.includes("country")) { country = comp.long_name; countryCode = typeof comp.short_name === "string" ? comp.short_name : null }
       if (comp.types.includes("route")) street = comp.long_name
       if (comp.types.includes("street_number")) streetNumber = comp.long_name
     }
@@ -130,6 +133,7 @@ export async function resolveAddressDetails(placeId: string): Promise<ResolvedAd
       city,
       stateRegion,
       country,
+      countryCode,
       placeId: place.place_id ?? placeId,
       latitude: typeof loc?.lat === "function" ? loc.lat() : null,
       longitude: typeof loc?.lng === "function" ? loc.lng() : null,

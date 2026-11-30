@@ -15,6 +15,9 @@ import { usePathname, useSearchParams } from "next/navigation"
 
 import { useProjectTaxonomy } from "@/hooks/use-project-taxonomy"
 import { PROVINCES } from "@/lib/provinces"
+import { getBrowserSupabaseClient } from "@/lib/supabase/browser"
+import { useAuth } from "@/contexts/auth-context"
+import { isAdminUser } from "@/lib/auth-utils"
 
 const DEFAULT_RANGE: [number | null, number | null] = [null, null]
 
@@ -116,12 +119,32 @@ const areRangesEqual = (a: [number | null, number | null], b: [number | null, nu
 
 // ─── State ────────────────────────────────────────────────────────────────────
 
+/** De Nederlandse site opent op Nederland; "ALL" toont alle landen. */
+export const DEFAULT_COUNTRY = "NL"
+export const ALL_COUNTRIES = "ALL"
+/** ?country= in de URL: weg = NL, "all" = alle landen, anders de code. */
+const countryFromParam = (v: string | null): string => {
+  if (!v) return DEFAULT_COUNTRY
+  if (v.toLowerCase() === "all") return ALL_COUNTRIES
+  return /^[a-z]{2}$/i.test(v) ? v.toUpperCase() : DEFAULT_COUNTRY
+}
+
+/** Een land gaat live (in de breadcrumb) vanaf meer dan zoveel projecten.
+ *  Admins zien elk land met minstens één project. Nederland staat altijd. */
+export const LIVE_COUNTRY_MIN_PROJECTS = 20
+
+/** Een rij uit get_project_locations (migratie 385). */
+export type ProjectLocationRow = { country_code: string; region: string | null; city: string | null; projects: number }
+
 interface FilterState {
   selectedTypes: string[]
   selectedStyles: string[]
   selectedLocations: string[]
   /** Province filter — address_region EN canonical values. */
   selectedRegions: string[]
+  /** Land (ISO-code, migratie 385): standaard "NL", "ALL" = alle landen.
+   *  Provincies en plaatsen vallen binnen het gekozen land. */
+  selectedCountry: string
   selectedSpace: string
   selectedFeatures: string[]
   selectedBuildingTypes: string[]
@@ -142,6 +165,7 @@ const INITIAL_FILTER_STATE: FilterState = {
   selectedStyles: [],
   selectedLocations: [],
   selectedRegions: [],
+  selectedCountry: DEFAULT_COUNTRY,
   selectedSpace: "",
   selectedFeatures: [],
   selectedBuildingTypes: [],
@@ -161,6 +185,7 @@ type FilterAction =
   | { type: "SET_STYLES"; payload: string[] }
   | { type: "SET_LOCATIONS"; payload: string[] }
   | { type: "SET_REGIONS"; payload: string[] }
+  | { type: "SET_COUNTRY"; payload: string }
   | { type: "SET_SPACE"; payload: string }
   | { type: "SET_FEATURES"; payload: string[] }
   | { type: "SET_BUILDING_TYPES"; payload: string[] }
@@ -183,6 +208,8 @@ const filterReducer = (state: FilterState, action: FilterAction): FilterState =>
       return { ...state, selectedLocations: action.payload }
     case "SET_REGIONS":
       return { ...state, selectedRegions: action.payload }
+    case "SET_COUNTRY":
+      return { ...state, selectedCountry: action.payload }
     case "SET_SPACE":
       return { ...state, selectedSpace: action.payload }
     case "SET_FEATURES":
@@ -217,6 +244,7 @@ interface FilterContextType {
   selectedStyles: string[]
   selectedLocations: string[]
   selectedRegions: string[]
+  selectedCountry: string
   selectedSpace: string
   selectedFeatures: string[]
   selectedBuildingTypes: string[]
@@ -231,6 +259,8 @@ interface FilterContextType {
   setSelectedStyles: (styles: string[]) => void
   setSelectedLocations: (locations: string[]) => void
   setSelectedRegions: (regions: string[]) => void
+  /** Kiest een land en wist de provincies en plaatsen (die horen bij het vorige land). */
+  setSelectedCountry: (country: string) => void
   setSelectedSpace: (space: string) => void
   setSelectedFeatures: (features: string[]) => void
   setSelectedBuildingTypes: (types: string[]) => void
@@ -256,6 +286,12 @@ interface FilterContextType {
   /** Province → the city names it covers (from the hub definitions);
    *  used to expand a region filter into city terms for querying. */
   regionCityMap: Record<string, string[]>
+  /** Plaatsen en provincies per land, met aantallen projecten (migratie 385). */
+  projectLocations: ProjectLocationRow[]
+  /** De landen die deze bezoeker kan kiezen: Nederland plus elk land met meer
+   *  dan LIVE_COUNTRY_MIN_PROJECTS projecten; admins elk land met projecten.
+   *  Nederland eerst, daarna op aantal. */
+  visibleCountries: Array<{ code: string; projects: number }>
 }
 
 const FilterContext = createContext<FilterContextType | undefined>(undefined)
@@ -306,6 +342,8 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
     (initial) => ({
       ...initial,
       keyword: initialSearchParams.get("search") ?? "",
+      // Hubs zijn Nederlandse pagina's; elders bepaalt ?country= het land.
+      selectedCountry: hubSlug ? DEFAULT_COUNTRY : countryFromParam(initialSearchParams.get("country")),
       // Hub pages mount with their filter already applied so the first
       // client render matches the server-filtered grid (no flash).
       ...((activeHub?.kind === "city" || activeHub?.kind === "type-city" || activeHub?.kind === "scope-city" || activeHub?.kind === "space-city") && activeHub.cityName ? { selectedLocations: [activeHub.cityName] } : {}),
@@ -332,6 +370,7 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
     selectedStyles,
     selectedLocations,
     selectedRegions,
+    selectedCountry,
     selectedSpace,
     selectedFeatures,
     selectedBuildingTypes,
@@ -367,6 +406,30 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
       ? regions.filter((r): r is string => Boolean(r)).filter((v, i, a) => a.indexOf(v) === i)
       : []
     dispatch({ type: "SET_REGIONS", payload: sanitized })
+  }, [])
+
+  const setSelectedCountry = useCallback((country: string) => {
+    const next = country === ALL_COUNTRIES ? ALL_COUNTRIES : /^[A-Za-z]{2}$/.test(country) ? country.toUpperCase() : DEFAULT_COUNTRY
+    dispatch({ type: "SET_COUNTRY", payload: next })
+    dispatch({ type: "SET_REGIONS", payload: [] })
+    dispatch({ type: "SET_LOCATIONS", payload: [] })
+  }, [])
+
+  // Admins zien elk land met projecten; bezoekers alleen de live landen.
+  const { profile } = useAuth()
+  const viewerIsAdmin = (() => {
+    const pr = profile as { user_types?: string[] | null; admin_role?: string | null } | null
+    return isAdminUser(pr?.user_types, pr?.admin_role)
+  })()
+
+  // Plaatsen en provincies per land, voor de breadcrumb en het locatiefilter.
+  const [projectLocations, setProjectLocations] = useState<ProjectLocationRow[]>([])
+  useEffect(() => {
+    let alive = true
+    void (getBrowserSupabaseClient() as any).rpc("get_project_locations").then(({ data }: { data: ProjectLocationRow[] | null }) => {
+      if (alive && Array.isArray(data)) setProjectLocations(data)
+    })
+    return () => { alive = false }
   }, [])
 
   const setSelectedLocations = useCallback((locations: string[]) => {
@@ -559,6 +622,10 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
     }
     if (!areStringArraysEqual(selectedRegions, regionValues)) setSelectedRegions(regionValues)
 
+    // Land: op een hub altijd Nederland, anders uit ?country=.
+    const countryValue = hubLive ? DEFAULT_COUNTRY : countryFromParam(searchParams.get("country"))
+    if (selectedCountry !== countryValue) dispatch({ type: "SET_COUNTRY", payload: countryValue })
+
     // Het hubpad draagt de ruimte als impliciete parameter, net als de
     // assen hierboven. Zonder deze regel wist deze effect-pass de ruimte
     // die de reducer net geseed had — de query string is op een hubpad
@@ -614,7 +681,7 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
     lastSyncedQueryRef.current = searchParams.toString()
     if (!isUrlHydrated) setIsUrlHydrated(true)
   }, [
-    searchParams, selectedTypes, selectedStyles, selectedLocations, selectedRegions, selectedSpace,
+    searchParams, selectedTypes, selectedStyles, selectedLocations, selectedRegions, selectedCountry, selectedSpace,
     selectedBuildingTypes, selectedBuildingFeatures,
     selectedSizes, selectedBudgets, projectYearRange,
     buildingYearRange, keyword, isUrlHydrated, categoryTokenMaps, taxonomyTokenMaps, activeHub,
@@ -639,6 +706,7 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
     setArrayParam("style", mapIdsToTokens(selectedStyles, taxonomyTokenMaps.project_style))
     setArrayParam("location", selectedLocations)
     setArrayParam("region", selectedRegions.map(regionToSlug))
+    if (selectedCountry !== DEFAULT_COUNTRY) params.set("country", selectedCountry === ALL_COUNTRIES ? "all" : selectedCountry.toLowerCase())
     if (selectedSpace) params.set("space", selectedSpace)
     setArrayParam("buildingType", mapIdsToTokens(selectedBuildingTypes, taxonomyTokenMaps.building_type))
     // Scope filter — uses canonical slugs from lib/project-translations.ts
@@ -680,6 +748,8 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
       selectedScopes.length === scopes &&
       selectedTypes.length === types &&
       selectedRegions.length === regions &&
+      // Hubs zijn Nederlandse pagina's.
+      selectedCountry === DEFAULT_COUNTRY &&
       (selectedSpace === "" ? 0 : 1) === spaces &&
       selectedBuildingTypes.length === 0 &&
       selectedStyles.length === 0 &&
@@ -751,7 +821,7 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
 
     shallowReplace(nextUrl, nextQuery)
   }, [
-    isUrlHydrated, selectedTypes, selectedStyles, selectedLocations, selectedRegions, selectedSpace,
+    isUrlHydrated, selectedTypes, selectedStyles, selectedLocations, selectedRegions, selectedCountry, selectedSpace,
     selectedBuildingTypes, selectedScopes, selectedBuildingFeatures,
     selectedSizes, selectedBudgets, projectYearRange,
     buildingYearRange, pathname, searchParams, categoryTokenMaps, taxonomyTokenMaps, keyword, hubs, hubSlug,
@@ -767,6 +837,7 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
       case "style": setSelectedStyles(selectedStyles.filter((s) => s !== value)); break
       case "location": setSelectedLocations(selectedLocations.filter((l) => l !== value)); break
       case "region": setSelectedRegions(selectedRegions.filter((r) => r !== value)); break
+      case "country": setSelectedCountry(DEFAULT_COUNTRY); break
       case "space": setSelectedSpace(""); break
       case "feature":
         setSelectedFeatures(selectedFeatures.filter((f) => f !== value))
@@ -783,6 +854,21 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
     }
   }
 
+  const visibleCountries = useMemo(() => {
+    const counts = new Map<string, number>([[DEFAULT_COUNTRY, 0]])
+    for (const r of projectLocations) counts.set(r.country_code, (counts.get(r.country_code) ?? 0) + r.projects)
+    return Array.from(counts.entries())
+      .filter(([code, n]) => code === DEFAULT_COUNTRY || (viewerIsAdmin ? n > 0 : n > LIVE_COUNTRY_MIN_PROJECTS))
+      .sort((a, b) => (a[0] === DEFAULT_COUNTRY ? -1 : b[0] === DEFAULT_COUNTRY ? 1 : b[1] - a[1]))
+      .map(([code, projects]) => ({ code, projects }))
+  }, [projectLocations, viewerIsAdmin])
+
+  // Een land dat (nog) niet live is, via een oude link: terug naar Nederland.
+  useEffect(() => {
+    if (projectLocations.length === 0 || selectedCountry === DEFAULT_COUNTRY || selectedCountry === ALL_COUNTRIES) return
+    if (!visibleCountries.some((c) => c.code === selectedCountry)) setSelectedCountry(DEFAULT_COUNTRY)
+  }, [projectLocations.length, selectedCountry, visibleCountries, setSelectedCountry])
+
   const regionCityMap = useMemo(() => {
     const map: Record<string, string[]> = {}
     for (const h of hubs) {
@@ -796,6 +882,7 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
     selectedStyles.length > 0 ||
     selectedLocations.length > 0 ||
     selectedRegions.length > 0 ||
+    selectedCountry !== DEFAULT_COUNTRY ||
     selectedSpace !== "" ||
     selectedFeatures.length > 0 ||
     selectedBuildingTypes.length > 0 ||
@@ -810,11 +897,11 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
   return (
     <FilterContext.Provider
       value={{
-        selectedTypes, selectedStyles, selectedLocations, selectedRegions, selectedSpace,
+        selectedTypes, selectedStyles, selectedLocations, selectedRegions, selectedCountry, selectedSpace,
         selectedFeatures, selectedBuildingTypes, selectedScopes,
         selectedBuildingFeatures, selectedSizes,
         selectedBudgets, projectYearRange, buildingYearRange, keyword,
-        setSelectedTypes, setSelectedStyles, setSelectedLocations, setSelectedRegions, setSelectedSpace,
+        setSelectedTypes, setSelectedStyles, setSelectedLocations, setSelectedRegions, setSelectedCountry, setSelectedSpace,
         setSelectedFeatures, setSelectedBuildingTypes, setSelectedScopes,
         setSelectedBuildingFeatures, setSelectedSizes,
         setSelectedBudgets, setProjectYearRange, setBuildingYearRange, setKeyword,
@@ -825,6 +912,8 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
         },
         taxonomyLabelMap,
         regionCityMap,
+        projectLocations,
+        visibleCountries,
       }}
     >
       {children}

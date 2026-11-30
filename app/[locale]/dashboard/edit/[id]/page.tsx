@@ -4374,7 +4374,9 @@ export default function ListingEditorPage() {
           cityServiceRef.current.getPlacePredictions(
             // locality + administrative_area_level_1: plaatsen én
             // provincies, zonder de postcodes die "(regions)" meebrengt.
-            { input: query.trim(), types: ["locality", "administrative_area_level_1"], componentRestrictions: { country: "nl" } },
+            // De hele wereld: buitenlandse projecten staan in de feed, welk
+            // land live gaat bepaalt de breadcrumb (migratie 385).
+            { input: query.trim(), types: ["locality", "administrative_area_level_1"] },
             (preds: any, status: string) => { resolve(status === "OK" && preds ? preds : []) },
           )
         })
@@ -4382,9 +4384,9 @@ export default function ListingEditorPage() {
         setCityResults(predictions.slice(0, 5).map((p: any) => ({
           placeId: p.place_id,
           mainText: p.structured_formatting?.main_text ?? "",
-          // NL-only zoeker: het land zegt niets, de provincie wel — die
-          // blijft staan wanneer Google hem meegeeft.
-          secondaryText: (p.structured_formatting?.secondary_text ?? "").replace(/,?\s*Nederland$/i, "").trim(),
+          // Provincie en land, zodat Amsterdam niet te verwarren is met
+          // een Amsterdam elders; bij Nederland volstaat de provincie.
+          secondaryText: (p.structured_formatting?.secondary_text ?? "").replace(/,?\s*(Nederland|Netherlands)$/i, "").trim(),
           isProvince: Boolean(p.types?.includes("administrative_area_level_1")),
         })))
       } catch { setCityResults([]) }
@@ -4396,33 +4398,33 @@ export default function ListingEditorPage() {
     setCityQuery("")
     setCityResults([])
     setEditingSpecBar(null)
-    if (isProvince) {
-      // Province-level location: the region IS the pick — no city, no
-      // Details call (the name is the region).
-      setDetailsForm(prev => ({ ...prev, city: "", region: mainText }))
-      void saveFieldDirect({ location: mainText, address_city: null, address_region: mainText })
-      return
-    }
-    const city = mainText
-    setDetailsForm(prev => ({ ...prev, city }))
-    // Provincie hoort bij de plaats: één Details-call levert
-    // administrative_area_level_1, zodat de regiofilters dit project
-    // ook op provincie vinden. Zonder placeId (of bij een mislukte
-    // lookup) blijft het gedrag van vroeger staan: alleen de stad.
+    if (isProvince) setDetailsForm(prev => ({ ...prev, city: "", region: mainText }))
+    else setDetailsForm(prev => ({ ...prev, city: mainText }))
+    // Eén Details-call levert de hele plek: provincie, adres, coördinaten en
+    // land. Alles gaat mee, zodat er niets van de vorige plek blijft hangen
+    // (een project in "Amsterdam" met het adres en land van Dubai). Zonder
+    // lookup gaan adres en coördinaten weg en blijft het land Nederland.
     void (async () => {
-      let region: string | null = null
+      let details: { stateRegion: string | null; formattedAddress: string | null; latitude: number | null; longitude: number | null; country: string | null; countryCode: string | null } | null = null
       if (placeId) {
         try {
           const { resolveAddressDetails } = await import("@/lib/places/resolve-address")
-          region = (await resolveAddressDetails(placeId))?.stateRegion ?? null
-        } catch { region = null }
+          details = await resolveAddressDetails(placeId)
+        } catch { details = null }
       }
-      const regionValue = region
-      if (regionValue) setDetailsForm(prev => ({ ...prev, region: regionValue }))
+      const countryCode = details?.countryCode && /^[A-Z]{2}$/.test(details.countryCode) ? details.countryCode : "NL"
+      const country = details?.country ?? (countryCode === "NL" ? "Netherlands" : null)
+      const regionValue = isProvince ? mainText : details?.stateRegion ?? null
+      if (!isProvince && regionValue) setDetailsForm(prev => ({ ...prev, region: regionValue }))
       await saveFieldDirect({
-        location: city,
-        address_city: city,
-        ...(region ? { address_region: region } : {}),
+        location: mainText,
+        address_city: isProvince ? null : mainText,
+        address_region: regionValue,
+        address_formatted: details?.formattedAddress ?? [mainText, country].filter(Boolean).join(", "),
+        latitude: details?.latitude ?? null,
+        longitude: details?.longitude ?? null,
+        address_country: country,
+        country_code: countryCode,
       })
     })()
   }, [saveFieldDirect])

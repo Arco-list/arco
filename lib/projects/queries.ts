@@ -98,11 +98,16 @@ export const fetchDiscoverProjects = async (
      *  ruimtehubs doen dat; de hoofdgrid en de andere hubs tonen
      *  architectuurprojecten. */
     includePartial?: boolean
+    /** ISO-code of "ALL"; standaard "NL". */
+    country?: string
   },
 ): Promise<DiscoverProject[]> => {
   const supabase = await createServerSupabaseClient()
   const restrictIds = options?.projectIds
   const includePartial = options?.includePartial === true
+  // De Nederlandse site opent op Nederland (migratie 385); de client
+  // haalt een ander land op zodra ?country= gezet is.
+  const country = options?.country ?? "NL"
 
   // ── 1. Base project rows ──────────────────────────────────────────────────
   let baseRows: Tables<"project_search_documents">[] | null = null
@@ -118,6 +123,7 @@ export const fetchDiscoverProjects = async (
       .eq("status", "published")
     if (!includePartial) idQuery = idQuery.neq("kind", "partial")
     if (restrictIds) idQuery = idQuery.in("id", restrictIds)
+    if (country !== "ALL") idQuery = (idQuery as any).eq("country_code", country)
     const { data: idRows, error: idError } = await idQuery.limit(1000)
     if (idError) {
       logger.error("Failed to load feed ids for discover", {
@@ -150,6 +156,7 @@ export const fetchDiscoverProjects = async (
       .eq("status", "published")
     if (!includePartial) baseQuery = baseQuery.neq("kind", "partial")
     if (restrictIds) baseQuery = baseQuery.in("id", restrictIds)
+    if (country !== "ALL") baseQuery = (baseQuery as any).eq("country_code", country)
     baseQuery = applyProjectSort(baseQuery, sort)
     const { data, error: baseError } = await baseQuery.limit(INITIAL_PAGE_SIZE)
     if (baseError) {

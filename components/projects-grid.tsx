@@ -289,7 +289,14 @@ function ProjectCard({
         ? (translateBuildingType(project.building_type as any, locale) ?? project.building_type)
         : null)
 
-  const subtitleParts = [projectTypeLabel, project.location && cityLabel(project.location, locale)].filter(Boolean)
+  // Buiten Nederland staat het land erbij ("Dubai, Verenigde Arabische
+  // Emiraten"); in Nederland alleen de plaats (migratie 385).
+  const countryCode = (project as { country_code?: string | null }).country_code ?? "NL"
+  const countryLabel = countryCode !== "NL"
+    ? (() => { try { return new Intl.DisplayNames([locale], { type: "region" }).of(countryCode) ?? null } catch { return null } })()
+    : null
+  const placeLabel = [project.location && cityLabel(project.location, locale), countryLabel].filter(Boolean).join(", ")
+  const subtitleParts = [projectTypeLabel, placeLabel].filter(Boolean)
   const cardSubtitle = subtitleParts.join(" · ")
 
   return (

@@ -485,6 +485,8 @@ export function FilterBar({ sortBy, onSortChange }: FilterBarProps) {
     selectedRegions,
     setSelectedRegions,
     regionCityMap,
+    selectedCountry,
+    projectLocations,
     selectedSpace,
     selectedBuildingTypes,
     selectedScopes,
@@ -542,24 +544,31 @@ export function FilterBar({ sortBy, onSortChange }: FilterBarProps) {
 
   // Provinces available as region filters (from the hub definitions),
   // searchable together with the cities below them.
+  // Het locatiefilter blijft binnen het land uit de breadcrumb (migratie
+  // 385): provincies alleen in Nederland, plaatsen alleen van dat land.
+  const countryCities = useMemo(() => {
+    if (selectedCountry === "ALL" || projectLocations.length === 0) return null
+    return new Set(projectLocations.filter((r) => r.country_code === selectedCountry && r.city).map((r) => r.city as string))
+  }, [selectedCountry, projectLocations])
   const filteredRegions = useMemo(() => {
-    const regions = Object.keys(regionCityMap)
+    const regions = selectedCountry === "NL" || selectedCountry === "ALL" ? Object.keys(regionCityMap) : []
     const q = locationSearch.trim().toLowerCase()
     if (!q) return regions
     return regions.filter((r) => {
       const label = PROVINCES[r] ? (locale === "nl" ? PROVINCES[r].nl : PROVINCES[r].en) : r
       return label.toLowerCase().includes(q) || r.toLowerCase().includes(q)
     })
-  }, [regionCityMap, locationSearch, locale])
+  }, [regionCityMap, locationSearch, locale, selectedCountry])
 
   // ── Filtered cities ──────────────────────────────────────────────────────────
   const filteredCities = useMemo(
     () =>
       cities.filter((c) => {
+        if (countryCities && !countryCities.has(c)) return false
         const q = locationSearch.toLowerCase()
         return c.toLowerCase().includes(q) || cityLabel(c, locale).toLowerCase().includes(q)
       }),
-    [cities, locationSearch, locale],
+    [cities, locationSearch, locale, countryCities],
   )
 
   // ── Active chips ─────────────────────────────────────────────────────────────

@@ -107,6 +107,8 @@ export function useProjectsQuery({
     selectedStyles,
     selectedLocations,
     selectedRegions,
+    selectedCountry,
+    visibleCountries,
     regionCityMap,
     selectedSpace,
     selectedFeatures,
@@ -240,6 +242,11 @@ export function useProjectsQuery({
         const members = regionCityMap[r] ?? []
         return !members.some((m) => selectedLocations.includes(m))
       }),
+      // Land (migratie 385): standaard NL, "ALL" = geen landfilter.
+      country: selectedCountry,
+      // "Alle landen" = de landen die deze bezoeker kan kiezen, niet ook
+      // de landen die nog niet live zijn.
+      countries: visibleCountries.map((c) => c.code),
       features: selectedFeatures,
       buildingTypes: selectedBuildingTypes,
       scopes: selectedScopes,
@@ -253,6 +260,8 @@ export function useProjectsQuery({
       selectedStyles,
       selectedLocations,
       selectedRegions,
+      selectedCountry,
+      visibleCountries,
       regionCityMap,
       selectedFeatures,
       selectedBuildingTypes,
@@ -392,6 +401,12 @@ export function useProjectsQuery({
         // Niet ongefilterd wegvragen; de volgende pass doet het wel.
         if (typed === null) return null
         query = typed
+      }
+
+      if (filters.country !== "ALL") {
+        query = query.eq("country_code", filters.country)
+      } else if (filters.countries.length > 0) {
+        query = query.in("country_code", filters.countries)
       }
 
       if (filters.styles.length > 0) {
@@ -818,6 +833,8 @@ export function useProjectsQuery({
         // filters", so the SSR skip-path kept the unfiltered grid and
         // the global total (picking any other filter first masked it).
         selectedRegions.length > 0 ||
+        // De serverlijst is Nederland; een ander land is een filter.
+        selectedCountry !== "NL" ||
         selectedFeatures.length > 0 ||
         selectedBuildingTypes.length > 0 ||
         selectedScopes.length > 0 ||
@@ -861,6 +878,7 @@ export function useProjectsQuery({
             const { count } = await supabase
               .from("project_search_documents")
               .select("id", { count: "exact", head: true })
+              .eq("country_code" as never, "NL")
             if (typeof count === "number" && count > 0 && !ssrTotalCorrectedRef.current) {
               ssrTotalCorrectedRef.current = true
               if (hasInitialDataRef.current) {

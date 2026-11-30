@@ -52,9 +52,40 @@ export function DiscoverClient({ initialProjects, initialSort = DEFAULT_PROJECT_
   const {
     selectedLocations, setSelectedLocations,
     selectedRegions, setSelectedRegions,
+    selectedCountry, setSelectedCountry, projectLocations, visibleCountries,
     selectedTypes, selectedBuildingTypes, selectedScopes, selectedSpace, taxonomyLabelMap,
     regionCityMap, taxonomy,
   } = useFilters()
+
+  // ── Land (migratie 385) ─────────────────────────────────────────────
+  // Het eerste geo-niveau: standaard Nederland, "Alle landen" toont alles.
+  // Provincies bestaan alleen voor Nederland; in een ander land kies je
+  // direct een plaats. Het locatiefilter in de balk volgt het land.
+  const countryName = (code: string) => {
+    try { return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code } catch { return code }
+  }
+  const isAllCountries = selectedCountry === "ALL"
+  const isNetherlands = selectedCountry === "NL"
+  // Alleen live landen (meer dan 20 projecten; admins: elk land met
+  // projecten). Met alleen Nederland is er niets te kiezen: dan een gewone crumb.
+  const hasCountryChoice = visibleCountries.length > 1
+  const countryItems: BreadcrumbSelectItem[] = [
+    { label: nl ? "Alle landen" : "All countries", checked: isAllCountries, onToggle: () => { if (!isAllCountries) setSelectedCountry("ALL") } },
+    ...visibleCountries.map(({ code }) => ({
+      label: countryName(code),
+      checked: selectedCountry === code,
+      onToggle: () => { if (selectedCountry !== code) setSelectedCountry(code) },
+    })),
+  ]
+  const countryCrumbLabel = isAllCountries ? (nl ? "Alle landen" : "All countries") : countryName(selectedCountry)
+  // Plaatsen in een ander land dan Nederland (daar zijn geen provincies).
+  const foreignCityItems: BreadcrumbSelectItem[] = isNetherlands || isAllCountries ? [] : Array.from(new Set(
+    projectLocations.filter((r) => r.country_code === selectedCountry && r.city).map((r) => r.city as string),
+  )).sort((a, b) => a.localeCompare(b)).map((c) => ({
+    label: c,
+    checked: selectedLocations.includes(c),
+    onToggle: () => setSelectedLocations(selectedLocations.includes(c) ? selectedLocations.filter((x) => x !== c) : [...selectedLocations, c]),
+  }))
 
   // ── Location dropdowns for the breadcrumb ──────────────────────────
   // Same lists and accumulation semantics as the Locatie filter pill:
@@ -160,7 +191,8 @@ export function DiscoverClient({ initialProjects, initialSort = DEFAULT_PROJECT_
   // and non-geo hubs (scope) fall back to their server-provided H1.
   const hasTitleFilters =
     selectedTypes.length + selectedBuildingTypes.length + selectedScopes.length
-    + selectedLocations.length + selectedRegions.length + (selectedSpace ? 1 : 0) > 0
+    + selectedLocations.length + selectedRegions.length + (selectedSpace ? 1 : 0)
+    + (isNetherlands ? 0 : 1) > 0
   // Zonder keuze en zonder hub is dit de ingang, geen lijst: een eigen
   // kop met één zin eronder en de ruimtes als cirkels. Zodra er een
   // filter staat neemt de filtergestuurde kop het over.
@@ -185,7 +217,9 @@ export function DiscoverClient({ initialProjects, initialSort = DEFAULT_PROJECT_
         ),
         locale,
         defaultTypeLabel: t("heading_default_type"),
-        defaultLocationLabel: t("heading_default_location"),
+        defaultLocationLabel: isNetherlands
+          ? t("heading_default_location")
+          : isAllCountries ? (nl ? "alle landen" : "all countries") : countryName(selectedCountry),
       })
     : null
 
@@ -206,19 +240,30 @@ export function DiscoverClient({ initialProjects, initialSort = DEFAULT_PROJECT_
               {t("title")}
             </span>
             <span className="discover-breadcrumb-sep" aria-hidden="true">/</span>
-            {/* Country level: click resets the geo filters to all of
-                NL — becomes a country selector once more countries
-                exist. */}
-            <button
-              type="button"
-              className="discover-breadcrumb-item"
-              onClick={() => {
-                setSelectedRegions([])
-                setSelectedLocations([])
-              }}
-            >
-              {t("breadcrumb_netherlands")}
-            </button>
+            {/* Landniveau: kies een land of alle landen. Een ander land
+                wist de provincies en plaatsen van het vorige. */}
+            {hasCountryChoice ? (
+              <BreadcrumbSelect label={countryCrumbLabel} items={countryItems} muted={false} />
+            ) : (
+              <button
+                type="button"
+                className="discover-breadcrumb-item"
+                onClick={() => { setSelectedRegions([]); setSelectedLocations([]) }}
+              >
+                {t("breadcrumb_netherlands")}
+              </button>
+            )}
+            {!isNetherlands && !isAllCountries && foreignCityItems.length > 0 && (
+              <>
+                <span className="discover-breadcrumb-sep" aria-hidden="true">/</span>
+                <BreadcrumbSelect
+                  label={selectedLocations.length === 0 ? (nl ? "Kies plaats" : "Choose city") : selectedLocations.length === 1 ? selectedLocations[0] : `${selectedLocations.length} ${nl ? "plaatsen" : "cities"}`}
+                  items={foreignCityItems}
+                  muted={selectedLocations.length === 0}
+                />
+              </>
+            )}
+            {isNetherlands && (<>
             <span className="discover-breadcrumb-sep" aria-hidden="true">/</span>
             {/* With cities picked the province level collapses from a
                 dropdown to a drill-back: one click refilters on the
@@ -243,6 +288,7 @@ export function DiscoverClient({ initialProjects, initialSort = DEFAULT_PROJECT_
                 <BreadcrumbSelect label={cityCrumbLabel} items={roleItems("cities")} muted={selectedLocations.length === 0} />
               </>
             )}
+            </>)}
             {leafCrumb && (
               <>
                 <span className="discover-breadcrumb-sep" aria-hidden="true">/</span>

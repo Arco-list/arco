@@ -273,7 +273,7 @@ async function stepImport(sb: any, job: Job, company: Company, deadline: number)
   if (job.stage === "queued") await save(sb, job, { stage: "working", progress_total: ids.length })
 
   while (Date.now() < deadline - IMPORT_HEADROOM_MS) {
-    const { data: next } = await sb.from("company_project_candidates").select("id, url, title, kind")
+    const { data: next } = await sb.from("company_project_candidates").select("id, url, title, kind, country")
       .in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]).eq("status", "chosen").order("created_at").limit(1).maybeSingle()
     if (!next) break
     let url: URL
@@ -291,6 +291,7 @@ async function stepImport(sb: any, job: Job, company: Company, deadline: number)
       // public); bij "other" of onbekend beslist de extractie zelf.
       sector: next.kind === "residential" ? "residential" : PUBLIC_TYPE_SLUGS.includes(next.kind) ? "public" : undefined,
       typeHint: PUBLIC_TYPE_SLUGS.includes(next.kind) ? next.kind : null,
+      countryHint: next.country ?? null,
     }).catch((err: unknown) => {
       logger.error("Company project import failed", { candidateId: next.id }, err as Error)
       return { error: err instanceof Error ? err.message : String(err) } as const

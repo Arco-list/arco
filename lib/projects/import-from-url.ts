@@ -1058,6 +1058,8 @@ export async function importProjectFromUrl(opts: {
   sector?: ProjectSector
   /** Public projecttype uit de inventarisatie, als de extractie er geen vindt. */
   typeHint?: string | null
+  /** Land (ISO-code) uit de inventarisatie, als de geocodering niets vindt. */
+  countryHint?: string | null
 }): Promise<ScrapeResult & { duplicate?: boolean }> {
   const { supabase, url } = opts
   const user = { id: opts.actorUserId }
@@ -1388,6 +1390,10 @@ export async function importProjectFromUrl(opts: {
   // Fallback: strip country from "City, Country" format
   let addressCity: string | null = location ? location.split(",")[0].trim() : null
   let addressRegion: string | null = null
+  // Land als ISO-code (migratie 385); zonder geocodering het land uit de
+  // inventarisatie, anders NL.
+  let countryCode: string = opts.countryHint && /^[A-Z]{2}$/.test(opts.countryHint) ? opts.countryHint : "NL"
+  let addressCountry: string | null = null
   let addressFormatted: string | null = null
   let latitude: number | null = null
   let longitude: number | null = null
@@ -1411,6 +1417,10 @@ export async function importProjectFromUrl(opts: {
           }
           if (comp.types?.includes("administrative_area_level_1")) {
             addressRegion = comp.long_name
+          }
+          if (comp.types?.includes("country") && typeof comp.short_name === "string" && /^[A-Z]{2}$/.test(comp.short_name)) {
+            countryCode = comp.short_name
+            addressCountry = comp.long_name ?? null
           }
         }
       }
@@ -1465,6 +1475,8 @@ export async function importProjectFromUrl(opts: {
     address_city: addressCity,
     address_region: addressRegion,
     address_formatted: addressFormatted,
+    country_code: countryCode,
+    ...(addressCountry ? { address_country: addressCountry } : {}),
     latitude,
     longitude,
     project_type: isPartialImport ? null : importScope,

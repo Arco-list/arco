@@ -39,9 +39,9 @@ export function ProjectPicker({ company, onClose, onDone }: { company: { id: str
       if (!alive) return
       if ("error" in res) { toast.error(res.error); onClose(); return }
       setCandidates(res.candidates)
-      // Woningen in het eigen land vooraf aangevinkt (zonder soort of land:
-      // oude inventarisatie, ook). Buitenland en de rest kies je zelf.
-      setSelected(new Set(res.candidates.filter((c) => c.status === "found" && (c.kind ?? "residential") === "residential" && !c.abroad).map((c) => c.id)))
+      // Woningen vooraf aangevinkt, ook in het buitenland: die staan gewoon in
+      // de woonfeed (migratie 385). Zonder soort (oude inventarisatie) ook.
+      setSelected(new Set(res.candidates.filter((c) => c.status === "found" && (c.kind ?? "residential") === "residential").map((c) => c.id)))
     })
     return () => { alive = false }
   // eslint-disable-next-line react-hooks/exhaustive-deps
