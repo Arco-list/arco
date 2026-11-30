@@ -60,7 +60,7 @@ export type ProjectCandidate = {
   url: string
   imageUrl: string | null
   location: string | null
-  /** Soort project (migratie 381): residential, hospitality, office, retail, public, other. */
+  /** Soort project: residential, een van de zes public projecttypes, of other (migratie 384). */
   kind: string | null
   /** Land als ISO-code (migratie 382). */
   country: string | null

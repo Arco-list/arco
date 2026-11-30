@@ -8,6 +8,7 @@ import { expandPages, pageLinks, readBatch, siteUrls, submitBatch } from "@/lib/
 import { fetchPage } from "@/lib/collections/fetch-page"
 import { absoluteHttpUrl, pageMainImage, storeRemoteImage, stripWww } from "@/lib/collections/shared"
 import { importProjectFromUrl } from "@/lib/projects/import-from-url"
+import { PUBLIC_TYPE_SLUGS } from "@/lib/sector"
 import { MAX_PORTFOLIO_PAGES, MAX_PROJECTS, PROJECT_KINDS, pickProjectPagesRequest, projectOverviewRequest, type OverviewProject, type PickedProjects } from "@/lib/company-projects/prompts"
 
 /**
@@ -272,7 +273,7 @@ async function stepImport(sb: any, job: Job, company: Company, deadline: number)
   if (job.stage === "queued") await save(sb, job, { stage: "working", progress_total: ids.length })
 
   while (Date.now() < deadline - IMPORT_HEADROOM_MS) {
-    const { data: next } = await sb.from("company_project_candidates").select("id, url, title")
+    const { data: next } = await sb.from("company_project_candidates").select("id, url, title, kind")
       .in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]).eq("status", "chosen").order("created_at").limit(1).maybeSingle()
     if (!next) break
     let url: URL
@@ -286,6 +287,10 @@ async function stepImport(sb: any, job: Job, company: Company, deadline: number)
       actorUserId: job.requested_by,
       owner: { kind: "company", companyId: company.id },
       localeName: DUTCH_COUNTRIES.test((company.country ?? "").trim()) ? "Dutch" : "English",
+      // De soort uit de inventarisatie bepaalt de sector (arco of arco
+      // public); bij "other" of onbekend beslist de extractie zelf.
+      sector: next.kind === "residential" ? "residential" : PUBLIC_TYPE_SLUGS.includes(next.kind) ? "public" : undefined,
+      typeHint: PUBLIC_TYPE_SLUGS.includes(next.kind) ? next.kind : null,
     }).catch((err: unknown) => {
       logger.error("Company project import failed", { candidateId: next.id }, err as Error)
       return { error: err instanceof Error ? err.message : String(err) } as const

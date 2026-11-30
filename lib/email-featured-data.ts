@@ -47,6 +47,7 @@ export async function fetchFeaturedProjectsForEmail(limit: number): Promise<Feat
     .from("projects")
     .select("id, title, slug, location, address_city, project_type")
     .eq("status", "published")
+    .eq("sector" as never, "residential")
     .eq("is_featured", true)
     .order("created_at", { ascending: false })
     .limit(limit)

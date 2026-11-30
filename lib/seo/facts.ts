@@ -35,6 +35,8 @@ export async function countPublishedProjects(): Promise<number | null> {
       .from("projects")
       .select("id", { count: "exact", head: true })
       .eq("status", "published")
+      // Woonprojecten; arco public telt apart (migratie 384).
+      .eq("sector" as never, "residential")
     return count ?? null
   } catch {
     return null

@@ -23,13 +23,13 @@ export async function GET(request: NextRequest) {
   const profFields = "company_id_full, company_name, company_slug, company_logo, company_city, company_state_region, primary_service_name, primary_service_name_nl, primary_specialty_slug, company_status"
   const [projectTitleResult, projectBroadResult, profNameResult, profBroadResult] = await Promise.all([
     supabase
-      .from("mv_project_summary")
+      .from("project_search_documents")
       .select(projectFields)
       .eq("status", "published")
       .ilike("title", pattern)
       .limit(MAX_RESULTS),
     supabase
-      .from("mv_project_summary")
+      .from("project_search_documents")
       .select(projectFields)
       .eq("status", "published")
       .or(`location.ilike.${pattern},description.ilike.${pattern},primary_category.ilike.${pattern},building_type.ilike.${pattern},project_type.ilike.${pattern}`)

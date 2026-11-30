@@ -128,6 +128,7 @@ export default async function ProjectsPage({
       .from("projects")
       .select("id", { count: "exact", head: true })
       .eq("status", "published")
+      .eq("sector" as never, "residential")
     publishedProjectCount = count ?? 0
   } catch { /* outro copy degrades to a wordy fallback */ }
 

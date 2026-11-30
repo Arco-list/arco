@@ -1932,6 +1932,8 @@
       "rec_tag_photos": "Tag foto's aan ruimtes voor een geleide fototour",
       "rec_credit_more": "Voeg de professionals toe die meewerkten ({count, plural, =0 {nog niemand toegevoegd} one {# toegevoegd} other {# toegevoegd}})",
       "invites_note": "Vermelde professionals worden uitgenodigd op Arco zodra je project is goedgekeurd en gepubliceerd.",
+      "publish_trigger": "Live zetten",
+      "publishing": "Live zetten…",
       "trigger_again": "Opnieuw indienen",
       "rejected_title": "Dit project is afgewezen",
       "rejected_what_now": "Je kan het project aanpassen en opnieuw indienen, zodat het opnieuw beoordeeld kan worden."

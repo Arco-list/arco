@@ -45,7 +45,7 @@ const DEFAULT_TAXONOMY_STATE: ProjectTaxonomyState = {
   reload: async () => {},
 }
 
-export const useProjectTaxonomyOptions = (supabase: SupabaseClient) => {
+export const useProjectTaxonomyOptions = (supabase: SupabaseClient, sector: "residential" | "public" = "residential") => {
   const [taxonomyState, setTaxonomyState] = useState<ProjectTaxonomyState>(DEFAULT_TAXONOMY_STATE)
 
   const applyFallbackTaxonomy = useCallback(() => {
@@ -85,8 +85,8 @@ export const useProjectTaxonomyOptions = (supabase: SupabaseClient) => {
         .from("categories")
         .select("id,name,slug,sort_order,parent_id,is_listing_type")
         .eq("is_active", true)
-        // Alleen wonen: public types horen bij arco public (migratie 383).
-        .in("sector" as never, ["residential", "both"])
+        // De types van de sector van het project: wonen of arco public (migratie 383).
+        .in("sector" as never, sector === "public" ? ["public", "both"] : ["residential", "both"])
         .order("sort_order", { ascending: true, nullsFirst: false })
         .order("name", { ascending: true })
 
@@ -155,7 +155,7 @@ export const useProjectTaxonomyOptions = (supabase: SupabaseClient) => {
         isLoadingTaxonomy: false,
       }))
     },
-    [applyFallbackTaxonomy, supabase],
+    [applyFallbackTaxonomy, supabase, sector],
   )
 
   const loadProjectTaxonomy = useCallback(

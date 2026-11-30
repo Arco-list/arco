@@ -9,10 +9,10 @@ import { PIPELINE_MODEL, type BatchRequest } from "@/lib/collections/prompts"
  */
 
 export const MAX_PORTFOLIO_PAGES = 20
-export const PROJECT_KINDS = ["residential", "hospitality", "office", "retail", "public", "other"] as const
+export const PROJECT_KINDS = ["residential", "hotel", "restaurant-bar", "shop", "office", "wellness-sport", "culture-public", "other"] as const
 export type ProjectKind = (typeof PROJECT_KINDS)[number]
 const COUNTRY_RULE = `country: the ISO 3166-1 alpha-2 code of the country the project is in ("NL", "FR", "RU") when the page states it or the place makes it clear (Paris → FR, Moscow → RU, Amsterdam → NL), else null`
-const KIND_RULE = `kind: what the project is — "residential" (houses, villas, apartments, holiday homes, private interiors, kitchens and gardens of homes), "hospitality" (hotels, restaurants, bars), "office" (offices, workplaces, showrooms of a company), "retail" (shops, stores, department stores), "public" (courthouses, schools, ministries, museums, healthcare, cultural buildings), "other" (anything else, or unclear)`
+const KIND_RULE = `kind: what the project is — "residential" (houses, villas, apartments, holiday homes, private interiors, kitchens and gardens of homes), "hotel" (hotels, boutique hotels, resorts, B&Bs), "restaurant-bar" (restaurants, cafés, bars, clubs), "shop" (shops, showrooms, department stores, salons), "office" (offices, workplaces, studios, coworking), "wellness-sport" (spas, gyms, sports clubs, private clinics), "culture-public" (museums, galleries, schools, courthouses, ministries, government and healthcare buildings), "other" (anything else, or unclear)`
 export const MAX_PROJECTS = 200
 
 // ── 1. Welke pagina's tonen de projecten? ──────────────────────────────

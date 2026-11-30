@@ -152,9 +152,11 @@ export type UseProjectPhotoTourResult = {
 type UseProjectPhotoTourArgs = {
   supabase: SupabaseClient
   projectId: string | null
+  /** De ruimtes van deze sector: wonen (standaard) of arco public. */
+  sector?: "residential" | "public"
 }
 
-export function useProjectPhotoTour({ supabase, projectId }: UseProjectPhotoTourArgs): UseProjectPhotoTourResult {
+export function useProjectPhotoTour({ supabase, projectId, sector = "residential" }: UseProjectPhotoTourArgs): UseProjectPhotoTourResult {
   const [uploadedPhotos, setUploadedPhotos] = useState<UploadedPhoto[]>([])
   const [dragOver, setDragOver] = useState(false)
   const [modalDragOver, setModalDragOver] = useState(false)
@@ -261,9 +263,8 @@ export function useProjectPhotoTour({ supabase, projectId }: UseProjectPhotoTour
       .from("spaces")
       .select("id,name,slug,sort_order")
       .eq("is_active", true)
-      // Woonprojecten taggen met woonruimtes; public ruimtes (Lobby, Bar)
-      // komen erbij zodra een project een sector heeft (migratie 383).
-      .in("sector" as never, ["residential", "both"])
+      // De ruimtes van de sector van het project (migratie 383).
+      .in("sector" as never, sector === "public" ? ["public", "both"] : ["residential", "both"])
       .order("sort_order", { ascending: true, nullsFirst: false })
       .order("name", { ascending: true })
 
@@ -296,7 +297,7 @@ export function useProjectPhotoTour({ supabase, projectId }: UseProjectPhotoTour
 
     setFeatureOptions(mapped)
     setIsLoadingFeatures(false)
-  }, [supabase])
+  }, [supabase, sector])
 
   const ensureCoreFeatures = useCallback(
     async (projectFeatures: ProjectFeatureRow[], projectIdValue: string) => {

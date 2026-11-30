@@ -15,6 +15,8 @@ interface EditSubNavProps {
   projectStatus?: string | null
   onSubmitForReview?: () => void
   isSubmitting?: boolean
+  /** Een admin zet het project zelf live in plaats van het in te dienen. */
+  adminPublish?: boolean
   isAdminReview?: boolean
   onApprove?: () => void
   onReject?: () => void
@@ -32,6 +34,7 @@ export function EditSubNav({
   projectStatus,
   onSubmitForReview,
   isSubmitting = false,
+  adminPublish = false,
   isAdminReview = false,
   onApprove,
   onReject,
@@ -186,9 +189,11 @@ export function EditSubNav({
                 disabled={isSubmitting}
                 style={isSubmitting ? { opacity: 0.5 } : undefined}
               >
-                {isSubmitting
-                  ? tSubmit("submitting")
-                  : tSubmit(projectStatus === "rejected" ? "trigger_again" : "trigger")}
+                {adminPublish
+                  ? tSubmit(isSubmitting ? "publishing" : "publish_trigger")
+                  : isSubmitting
+                    ? tSubmit("submitting")
+                    : tSubmit(projectStatus === "rejected" ? "trigger_again" : "trigger")}
               </button>
             )}
             {isAdminReview && (

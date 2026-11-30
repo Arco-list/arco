@@ -7,6 +7,7 @@ import Anthropic from "@anthropic-ai/sdk"
 import { Firecrawl } from "@mendable/firecrawl-js"
 import { SPACE_SLUGS, type SpaceSlug } from "@/lib/spaces"
 import { spaceLabelSingular } from "@/lib/type-labels"
+import { PUBLIC_TYPES, PUBLIC_TYPE_SLUGS, RESIDENTIAL_TYPE_SLUGS, type ProjectSector } from "@/lib/sector"
 
 /**
  * Een project importeren vanaf een pagina van de site van een bedrijf:
@@ -47,6 +48,8 @@ interface ExtractedProject {
   scope: string | null
   location: string | null
   building_type: string | null
+  /** Wonen of public (arco public); afwezig als Claude de pagina niet las. */
+  sector?: ProjectSector
   style: string | null
   is_relevant_project: boolean
   /** Ruimteproject: de ruimte (spaces.slug) waar deze pagina over gaat,
@@ -800,7 +803,7 @@ SPACE PROJECT. This page is imported by a company that designs or builds one spe
 - scope and building_type: return null for both; a space project has neither.`
 }
 
-async function extractWithClaude(pageText: string, pageUrl: string, imageUrls: string[] = [], spaceBrief: SpaceBrief | null = null): Promise<ExtractedProject> {
+async function extractWithClaude(pageText: string, pageUrl: string, imageUrls: string[] = [], spaceBrief: SpaceBrief | null = null, sectorHint: ProjectSector | null = null): Promise<ExtractedProject> {
   const client = new Anthropic()
 
   // Visual grounding: portfolio pages are often image-heavy and text-thin,
@@ -831,7 +834,8 @@ Fields:
 - project_year (number | null): The year the PROJECT was completed / delivered (4-digit integer) — not the original construction year of the building. Return null if not found.
 - scope (string | null): The project scope. MUST be one of: "New Build", "Renovation", "Interior Design". Return null if unclear.
 - location (string | null): City and/or country, e.g. "Amsterdam, Netherlands". Return null if not found.
-- building_type (string | null): The project type. MUST be one of: "villa", "apartment", "townhouse", "bungalow", "chalet", "farm", "extension". Use "farm" for farmhouses and farm conversions. Return null if none of these fit.
+- sector (string): "residential" for homes and their gardens (houses, villas, apartments, holiday homes, private interiors), "public" for everything people visit or work in: hotels, restaurants, bars, shops, showrooms, offices, wellness and sports venues, cultural and public buildings.${sectorHint ? ` This project is known to be "${sectorHint}".` : ""}
+- building_type (string | null): The project type. For a residential project MUST be one of: "villa", "apartment", "townhouse", "bungalow", "chalet", "farm", "extension" (use "farm" for farmhouses and farm conversions). For a public project MUST be one of: ${PUBLIC_TYPES.map((t) => `"${t.slug}" (${t.covers})`).join(", ")} — classified by what the place IS now, not by the building it sits in. Return null if none of these fit.
 - style (string | null): The design style. MUST be one of: "modern", "minimalist", "contemporary", "scandinavian", "industrial", "mid-century-modern", "traditional", "transitional", "eclectic", "farmhouse", "coastal", "mediterranean", "bohemian", "rustic", "urban-modern". Return null if unclear.${spaceBrief ? spaceProjectInstructions(spaceBrief) : ""}`,
     messages: [
       {
@@ -879,7 +883,8 @@ Fields:
   const currentYear = new Date().getFullYear()
   const year = parseInt(parsed.project_year ?? parsed.building_year, 10)
 
-  const validBuildingTypes = ["villa", "apartment", "townhouse", "bungalow", "chalet", "farm", "extension"]
+  const sector: ProjectSector = sectorHint ?? (typeof parsed.sector === "string" && parsed.sector.trim().toLowerCase() === "public" ? "public" : "residential")
+  const validBuildingTypes = sector === "public" ? PUBLIC_TYPE_SLUGS : RESIDENTIAL_TYPE_SLUGS
   const validStyles = ["modern", "minimalist", "contemporary", "scandinavian", "industrial", "mid-century-modern", "traditional", "transitional", "eclectic", "farmhouse", "coastal", "mediterranean", "bohemian", "rustic", "urban-modern"]
 
   // Canonicalise scope to a known slug, then write back the English display
@@ -933,6 +938,7 @@ Fields:
       ? parsed.location.trim().slice(0, 120)
       : null,
     building_type: !spaceBrief && rawBuildingType && validBuildingTypes.includes(rawBuildingType) ? rawBuildingType : null,
+    sector,
     style: rawStyle && validStyles.includes(rawStyle) ? rawStyle : null,
     is_relevant_project: parsed.is_relevant_project === true,
     primary_space: spaceBrief && typeof parsed.primary_space === "string" && spaceBrief.spaces.some((sp) => sp.slug === parsed.primary_space.trim())
@@ -1048,6 +1054,10 @@ export async function importProjectFromUrl(opts: {
   owner: ImportOwner | null
   /** Taal van de hoofdtitel ("Dutch", "English"); de andere komt in translations. */
   localeName: string
+  /** Bekend uit de inventarisatie; anders bepaalt de extractie het zelf. */
+  sector?: ProjectSector
+  /** Public projecttype uit de inventarisatie, als de extractie er geen vindt. */
+  typeHint?: string | null
 }): Promise<ScrapeResult & { duplicate?: boolean }> {
   const { supabase, url } = opts
   const user = { id: opts.actorUserId }
@@ -1189,7 +1199,7 @@ export async function importProjectFromUrl(opts: {
       console.log("[scrape] ANTHROPIC_API_KEY set:", !!process.env.ANTHROPIC_API_KEY, "pageText length:", pageText.length)
       if (process.env.ANTHROPIC_API_KEY && pageText.length > 50) {
         try {
-          extracted = await extractWithClaude(pageText, url.toString(), imageUrls, spaceBrief)
+          extracted = await extractWithClaude(pageText, url.toString(), imageUrls, spaceBrief, opts.sector ?? null)
         } catch (err) {
           logger.error("Claude extraction failed", { url: url.toString() }, err as Error)
           // Basic fallback from Firecrawl metadata. The user explicitly
@@ -1299,7 +1309,7 @@ export async function importProjectFromUrl(opts: {
     if (process.env.ANTHROPIC_API_KEY) {
       try {
         pageText = extractReadableText(doc)
-        extracted = await extractWithClaude(pageText, url.toString(), imageUrls, spaceBrief)
+        extracted = await extractWithClaude(pageText, url.toString(), imageUrls, spaceBrief, opts.sector ?? null)
       } catch (err) {
         logger.error("Claude extraction failed, falling back to jsdom", { url: url.toString() }, err as Error)
         extracted = extractWithJsdom(doc)
@@ -1323,7 +1333,10 @@ export async function importProjectFromUrl(opts: {
     console.log("[scrape] is_relevant_project=false but images present — proceeding anyway.", { url: url.toString(), imageCount: imageUrls.length })
   }
 
-  const { building_year, scope, location, building_type, style, title_en, title_nl, description_en, description_nl, body_en, body_nl } = extracted
+  const { building_year, scope, location, style, title_en, title_nl, description_en, description_nl, body_en, body_nl } = extracted
+  const sector: ProjectSector = extracted.sector ?? opts.sector ?? "residential"
+  const building_type = extracted.building_type
+    ?? (sector === "public" && opts.typeHint && PUBLIC_TYPE_SLUGS.includes(opts.typeHint) ? opts.typeHint : null)
   // Pick the locale to populate the primary title / description columns
   // with — falls back to English when the cookie's missing. The other
   // language always lives under translations.<locale>, so getProjectTranslation
@@ -1465,6 +1478,7 @@ export async function importProjectFromUrl(opts: {
     project_type_category_id: buildingTypeCategoryId,
     style_preferences: styleOptionId ? [styleOptionId] : null,
     status: "draft" as const,
+    sector,
     client_id: user.id,
     source_url: url.toString().replace(/\/+$/, "").toLowerCase(),
     translations: initialTranslations,
@@ -1610,7 +1624,7 @@ export async function importProjectFromUrl(opts: {
       try {
         console.log(`[autoTag] Starting auto-tag for ${insertedPhotos.length} photos, project ${created.id}`)
         console.log(`[autoTag] Photo URLs:`, insertedPhotos.map((p: { url: string }) => p.url))
-        await autoTagPhotosWithSpaces(supabase, created.id, insertedPhotos)
+        await autoTagPhotosWithSpaces(supabase, created.id, insertedPhotos, sector)
         console.log(`[autoTag] Completed successfully`)
       } catch (err) {
         console.error(`[autoTag] Failed:`, err)
@@ -1665,11 +1679,17 @@ export async function importProjectFromUrl(opts: {
 
 // ─── Auto-tag photos with spaces ─────────────────────────────────────────────
 
+const RESIDENTIAL_SPACES_PROMPT = `exterior (outside view of building — facade, roof, entrance, driveway, aerial, twilight. DEFAULT for any outdoor photo showing a building), pool (swimming pool visible), garden (only plants/lawn, NO building visible), terrace (on a terrace/balcony/patio), living (living room, lounge, sitting area), kitchen (kitchen, pantry, dining connected to kitchen), bedroom (bedroom, walk-in closet), bathroom (bathroom, shower, toilet, sauna), home-office (study, workspace, library), hallway (entrance hall, corridor, staircase), other (last resort — indoor only)`
+/** De twaalf ruimtes van arco public (migratie 383), in de afgesproken volgorde. */
+const PUBLIC_SPACES_PROMPT = `exterior (outside view of the building — facade, entrance, signage, aerial. DEFAULT for any outdoor photo showing a building), lobby (lobby, reception, entrance hall, waiting area, corridor, staircase), restaurant (dining room, breakfast room, café seating), bar (bar counter, lounge), room (hotel room or suite, including its bathroom), shop-floor (sales floor, showroom, displays, fitting rooms), workspace (open office, desks, studio), meeting-room (meeting room, boardroom, auditorium, event space), wellness (spa, sauna, gym, swimming pool), garden (only plants/lawn, NO building visible), terrace (on a terrace, rooftop or patio), other (last resort — indoor only)`
+
 async function autoTagPhotosWithSpaces(
   supabase: any,
   projectId: string,
-  photos: { id: string; url: string; order_index: number }[]
+  photos: { id: string; url: string; order_index: number }[],
+  sector: ProjectSector = "residential",
 ) {
+  const isPublic = sector === "public"
   const Anthropic = (await import("@anthropic-ai/sdk")).default
   const client = new Anthropic()
 
@@ -1869,15 +1889,17 @@ async function autoTagPhotosWithSpaces(
             type: "text",
             text: `Classify each photo into a space, write alt text for it, and determine overall project attributes.
 
-Spaces: exterior (outside view of building — facade, roof, entrance, driveway, aerial, twilight. DEFAULT for any outdoor photo showing a building), pool (swimming pool visible), garden (only plants/lawn, NO building visible), terrace (on a terrace/balcony/patio), living (living room, lounge, sitting area), kitchen (kitchen, pantry, dining connected to kitchen), bedroom (bedroom, walk-in closet), bathroom (bathroom, shower, toilet, sauna), home-office (study, workspace, library), hallway (entrance hall, corridor, staircase), other (last resort — indoor only)
+Spaces: ${isPublic ? PUBLIC_SPACES_PROMPT : RESIDENTIAL_SPACES_PROMPT}
 
 Rules: outdoor photo with building visible = always "exterior". Tag every photo. Never skip.
 
 For each photo also write "alt": a concise Dutch image description (8-15 words) naming the room/space and the most distinctive visible materials or features, e.g. "Badkamer met travertijnen wastafel en eikenhouten kastenwand". Factual, no marketing language, never start with "Foto van" or "Afbeelding van".
 
-Also determine: style (modern/contemporary/traditional/minimalist/industrial/scandinavian/mediterranean/rustic/mid-century-modern/bohemian/coastal/farmhouse/transitional/urban-modern/eclectic), scope (new-build/renovated/interior-designed), building_type (villa/apartment/townhouse/bungalow/chalet/farm/extension). Always pick one for each.
+Also determine: style (modern/contemporary/traditional/minimalist/industrial/scandinavian/mediterranean/rustic/mid-century-modern/bohemian/coastal/farmhouse/transitional/urban-modern/eclectic), scope (new-build/renovated/interior-designed), building_type (${isPublic ? PUBLIC_TYPE_SLUGS.join("/") : "villa/apartment/townhouse/bungalow/chalet/farm/extension"}). Always pick one for each.
 
-For building_type, classify by ARCHITECTURE not current use — a restaurant inside a converted villa is "villa"; a café in a row of townhouses is "townhouse"; a hotel in a former mansion is "villa". Always pick the CLOSEST match from the list — a detached family house is "villa", a penthouse or loft is "apartment"; there is no "other".
+${isPublic
+  ? `For building_type, classify by what the place IS now: ${PUBLIC_TYPES.map((t) => `"${t.slug}" = ${t.covers}`).join("; ")}. Always pick the CLOSEST match from the list; there is no "other".`
+  : `For building_type, classify by ARCHITECTURE not current use — a restaurant inside a converted villa is "villa"; a café in a row of townhouses is "townhouse"; a hotel in a former mansion is "villa". Always pick the CLOSEST match from the list — a detached family house is "villa", a penthouse or loft is "apartment"; there is no "other".`}
 
 Also decide "feature": would a design magazine editor pick THIS project for the cover, over other professional work? true only for clearly exceptional projects — striking architecture or interiors AND magazine-grade photography AND rich, distinctive materialization. Competent professional work with good photos is the NORM on this platform, not featured. Default to false; at most 1 in 4 projects merits true.
 
@@ -1940,8 +1962,8 @@ Return ONLY this JSON:
     .from("spaces")
     .select("id, slug")
     .eq("is_active", true)
-    // Alleen woonruimtes, tot de import public projecten leest (migratie 383).
-    .in("sector" as never, ["residential", "both"])
+    // De ruimtes van de sector van het project (migratie 383).
+    .in("sector" as never, isPublic ? ["public", "both"] : ["residential", "both"])
 
   console.log(`[autoTag] Spaces from DB:`, spaces?.length ?? 0, spaces?.map(s => s.slug), spacesError ? `Error: ${spacesError.message}` : "")
   if (!spaces || spaces.length === 0) return
@@ -2216,7 +2238,7 @@ Return ONLY this JSON:
     // scrape extraction enforces. "house"/"penthouse"/"other" were legacy
     // values outside the taxonomy that rendered as untranslatable "Anders"
     // in the Type field.
-    const validTypes = ["villa", "apartment", "townhouse", "bungalow", "chalet", "farm", "extension"]
+    const validTypes = isPublic ? PUBLIC_TYPE_SLUGS : RESIDENTIAL_TYPE_SLUGS
     if (validTypes.includes(detectedBuildingType)) {
       // Update projects.building_type if empty
       await serviceSupabase

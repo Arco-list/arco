@@ -17,9 +17,10 @@ import { chooseProjectCandidates, listProjectCandidates, type ProjectCandidate }
  * staan erbij, uitgegrijsd; mislukte kun je opnieuw kiezen.
  */
 const KIND_LABEL: Record<string, string> = {
-  residential: "Residential", hospitality: "Hospitality", office: "Office", retail: "Retail", public: "Public", other: "Other",
+  residential: "Residential", hotel: "Hotel", "restaurant-bar": "Restaurant & bar", shop: "Shop", office: "Office",
+  "wellness-sport": "Wellness & sport", "culture-public": "Culture & public", other: "Other",
 }
-const KIND_ORDER = ["residential", "hospitality", "office", "retail", "public", "other"]
+const KIND_ORDER = ["residential", "hotel", "restaurant-bar", "shop", "office", "wellness-sport", "culture-public", "other"]
 const kindOf = (c: ProjectCandidate) => c.kind ?? "other"
 const countryName = (code: string) => {
   try { return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code } catch { return code }

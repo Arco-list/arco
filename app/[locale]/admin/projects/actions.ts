@@ -157,6 +157,10 @@ export async function setProjectStatusAction(input: {
   projectId: string
   status: z.infer<typeof statusSchema>
   rejectionReason?: string | null
+  /** Een admin zet zijn eigen (geïmporteerde) concept live vanaf de
+   *  bewerkpagina: de eigenaar heeft niets ingediend en krijgt dus geen
+   *  "je project staat live"-mail. Goedkeuren na indienen mailt wel. */
+  skipOwnerEmail?: boolean
 }): Promise<ActionResult> {
   const idResult = projectIdSchema.safeParse(input.projectId)
   if (!idResult.success) {
@@ -409,7 +413,12 @@ export async function setProjectStatusAction(input: {
         // except when this publish just listed the company for the
         // first time: the Company Live mail owns that moment (see the
         // pre-update capture above).
-        if (recipients.length > 0 && !ownerCompanyWasListed) {
+        if (input.skipOwnerEmail) {
+          logger.info("Project live email skipped — published by an admin from the edit page", {
+            scope: "admin-projects",
+            projectId: idResult.data,
+          })
+        } else if (recipients.length > 0 && !ownerCompanyWasListed) {
           logger.info("Project live email suppressed — company-live covers the first listing", {
             scope: "admin-projects",
             projectId: idResult.data,
@@ -951,4 +960,28 @@ export async function toggleProjectFeaturedAction(input: {
   revalidatePath("/admin/projects")
   revalidatePath("/")
   return { success: true }
+}
+
+/**
+ * De sector van een project: wonen (arco) of arco public (migratie 384).
+ * Het type hoort bij de sector, dus dat gaat leeg: een villa is geen hotel.
+ */
+export async function setProjectSectorAction(input: { projectId: string; sector: "residential" | "public" }): Promise<ActionResult> {
+  const parsed = z.object({ projectId: z.string().uuid(), sector: z.enum(["residential", "public"]) }).safeParse(input)
+  if (!parsed.success) return createErrorResponse('VALIDATION', 'Invalid input', { input }, 'admin-projects-sector')
+  const { error } = await assertAdmin()
+  if (error) return createErrorResponse('AUTH', error.message, {}, 'admin-projects-sector')
+  const service = createServiceRoleSupabaseClient() as any
+  const { data: current } = await service.from("projects").select("sector").eq("id", parsed.data.projectId).maybeSingle()
+  if (!current) return createErrorResponse('DATABASE', 'Project not found', { projectId: parsed.data.projectId }, 'admin-projects-sector')
+  if (current.sector !== parsed.data.sector) {
+    const { error: updateError } = await service.from("projects")
+      .update({ sector: parsed.data.sector, building_type: null, project_type_category_id: null })
+      .eq("id", parsed.data.projectId)
+    if (updateError) return createErrorResponse('DATABASE', updateError.message, { projectId: parsed.data.projectId }, 'admin-projects-sector')
+    await service.from("project_categories").update({ is_primary: false }).eq("project_id", parsed.data.projectId).eq("is_primary", true)
+    try { await service.rpc("refresh_all_materialized_views") } catch { /* de volgende verversing pakt het op */ }
+  }
+  revalidatePath("/projects")
+  return createSuccessResponse({ projectId: parsed.data.projectId, sector: parsed.data.sector })
 }

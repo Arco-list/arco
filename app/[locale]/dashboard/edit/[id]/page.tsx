@@ -75,7 +75,7 @@ import {
   CONTRIBUTOR_STATUS_DOT_CLASS,
   buildOwnerStatusOptions,
 } from "@/lib/contributor-status-config"
-import { setProjectStatusAction } from "@/app/admin/projects/actions"
+import { setProjectSectorAction, setProjectStatusAction } from "@/app/admin/projects/actions"
 import { useLocale, useTranslations } from "next-intl"
 import { regenerateDescription, saveProjectTranslatedField } from "@/app/new-project/import/actions"
 import {
@@ -553,6 +553,8 @@ export default function ListingEditorPage() {
   const isAdminReview = searchParams.get("review") === "1"
   const focusSection = searchParams.get("focus")
   const [isAdmin, setIsAdmin] = useState(false)
+  // Wonen of arco public (migratie 384): bepaalt de types en ruimtes hieronder.
+  const [projectSector, setProjectSector] = useState<"residential" | "public">("residential")
   // Admin-zijn van de kijker, los van ?review: schakelt admin-only delen
   // van de editor (merken) aan bij elk bezoek, niet alleen in review.
   const [viewerIsAdmin, setViewerIsAdmin] = useState(false)
@@ -652,6 +654,8 @@ export default function ListingEditorPage() {
   const [hasProjectAccess, setHasProjectAccess] = useState(false)
   // Admins altijd; eigenaren zodra OWNER_REVIEW_ENABLED aan staat.
   const reviewerIsAdmin = isAdmin || viewerIsAdmin
+  // Admins zetten een concept zelf live in plaats van het in te dienen.
+  const adminPublishes = reviewerIsAdmin
   const showDetections = (reviewerIsAdmin || (OWNER_REVIEW_ENABLED && hasProjectAccess)) && Boolean(projectId)
   const [detections, setDetections] = useState<PhotoDetection[]>([])
   const [detectionStatus, setDetectionStatus] = useState<DetectionStatus | null>(null)
@@ -737,7 +741,7 @@ export default function ListingEditorPage() {
     projectTaxonomyError,
     projectStyleOptions,
     buildingTypeOptions,
-  } = useProjectTaxonomyOptions(supabase)
+  } = useProjectTaxonomyOptions(supabase, projectSector)
 
   const [detailsForm, setDetailsForm] = useState<ProjectDetailsFormState>({ ...EMPTY_DETAILS_FORM })
   const detailsFormRef = useRef<ProjectDetailsFormState>(EMPTY_DETAILS_FORM)
@@ -874,7 +878,7 @@ export default function ListingEditorPage() {
     handlePhotoDropOnCard,
     handlePhotoDragEnd,
     resetModalUploadErrors,
-  } = useProjectPhotoTour({ supabase, projectId: hasProjectAccess ? projectId : null })
+  } = useProjectPhotoTour({ supabase, projectId: hasProjectAccess ? projectId : null, sector: projectSector })
 
   // Multi-select on the photo grid. A Set of ids, the same shape the
   // admin tables use — and the anchor for shift-click, so a range can
@@ -1196,6 +1200,11 @@ export default function ListingEditorPage() {
         setProjectSlug(project.slug ?? null)
         const status = (project.status as ProjectStatus | null) ?? null
         setProjectStatus(status)
+        // Los opgehaald: de gegenereerde types kennen de kolom nog niet (migratie 384).
+        void (supabase as any).from("projects").select("sector").eq("id", project.id).maybeSingle()
+          .then(({ data: sectorRow }: { data: { sector?: string | null } | null }) => {
+            if (!cancelled) setProjectSector(sectorRow?.sector === "public" ? "public" : "residential")
+          })
         const storedReason = (project as { rejection_reason?: string | null }).rejection_reason ?? null
         setStoredRejectionReason(storedReason)
         // Admins reviewing somebody else's work do not need telling.
@@ -2168,6 +2177,25 @@ export default function ListingEditorPage() {
 
       setIsSubmittingForReview(true)
       setShowSubmitReviewPopup(false)
+
+      // Een admin dient niet in maar zet live, zonder de "je project staat
+      // live"-mail: de eigenaar heeft dit concept niet zelf ingediend
+      // (geïmporteerd via de inventarisatie of door de admin gemaakt).
+      if (adminPublishes) {
+        const result = await setProjectStatusAction({ projectId, status: "published", skipOwnerEmail: true })
+        if (result && "error" in result) {
+          toast.error(typeof result.error === "string" ? result.error : tToast("submit_failed"))
+          return
+        }
+        setProjectStatus("published")
+        setCurrentStatusValue("live_on_page")
+        setSelectedStatus("live_on_page")
+        setIsEditMode(false)
+        setShowStatusModal(false)
+        trackProjectPublished(projectId, detailsForm.projectTitle || t("untitled_project"))
+        toast.success(tToast("project_published"))
+        return
+      }
 
       // Check if the project's owning company has auto-approve enabled
       let autoApprove = false
@@ -5874,6 +5902,7 @@ export default function ListingEditorPage() {
           projectStatus={projectStatus}
           onSubmitForReview={handleShowSubmitReview}
           isSubmitting={isSubmittingForReview}
+          adminPublish={adminPublishes}
           isAdminReview={isAdminReview && isAdmin}
           onApprove={handleAdminApprove}
           onReject={() => setShowRejectModal(true)}
@@ -7712,6 +7741,35 @@ export default function ListingEditorPage() {
             sectie en eigen acties (brand-actions.ts), los van de credits
             hierboven: de eigenaar krijgt hem later door de guard te
             verruimen, niet door hier iets te verbouwen. */}
+        {/* Sector — alleen voor admins: wonen (arco) of arco public. De import
+            kiest hem; hier zet je hem recht als dat verkeerd ging. Type en
+            ruimtes volgen de sector. */}
+        {(isAdmin || viewerIsAdmin) && projectId && (
+          <section className="wrap" style={{ marginBottom: 40 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <span className="arco-eyebrow">Sector</span>
+              {(["residential", "public"] as const).map((sv) => (
+                <button
+                  key={sv}
+                  type="button"
+                  className="filter-pill"
+                  data-active={projectSector === sv ? "true" : undefined}
+                  style={{ fontSize: 13 }}
+                  onClick={async () => {
+                    if (projectSector === sv) return
+                    const previous = projectSector
+                    setProjectSector(sv)
+                    const res = await setProjectSectorAction({ projectId, sector: sv })
+                    if (!res.success) { setProjectSector(previous); toast.error(res.error?.message ?? "Could not change the sector") }
+                    else toast.success(sv === "public" ? "Arco Public — choose the type again" : "Arco — choose the type again")
+                  }}
+                >
+                  {sv === "public" ? "Arco Public" : "Arco"}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
         {(isAdmin || viewerIsAdmin) && projectId && <ProjectBrandsEditor projectId={projectId} />}
 
       </div>
@@ -7993,7 +8051,7 @@ export default function ListingEditorPage() {
           <div className="popup-overlay" onClick={() => { setShowSubmitReviewPopup(false); if (!allRequiredMet) setHighlightMissingFields(true) }}>
             <div className="popup-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
               <div className="popup-header">
-                <h3 className="arco-section-title">{tSubmit("title")}</h3>
+                <h3 className="arco-section-title">{adminPublishes ? tSubmit("publish_trigger") : tSubmit("title")}</h3>
                 <button type="button" className="popup-close" onClick={() => { setShowSubmitReviewPopup(false); if (!allRequiredMet) setHighlightMissingFields(true) }} aria-label={tActions("close")}>✕</button>
               </div>
 
@@ -8045,7 +8103,9 @@ export default function ListingEditorPage() {
                   onClick={handleSubmitForReview}
                   style={{ flex: 1 }}
                 >
-                  {isSubmittingForReview ? tSubmit("submitting") : tSubmit("submit")}
+                  {adminPublishes
+                    ? tSubmit(isSubmittingForReview ? "publishing" : "publish_trigger")
+                    : isSubmittingForReview ? tSubmit("submitting") : tSubmit("submit")}
                 </button>
               </div>
             </div>

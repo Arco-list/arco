@@ -65,6 +65,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .from("projects")
     .select("id, slug, updated_at")
     .eq("status", "published")
+    // Public projecten komen in de sitemap zodra arco public live is (migratie 384).
+    .eq("sector" as never, "residential")
     .not("slug", "is", null)
     .order("updated_at", { ascending: false })
     .limit(10000)

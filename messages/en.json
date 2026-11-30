@@ -1932,6 +1932,8 @@
       "rec_tag_photos": "Tag photos to spaces for a guided photo tour",
       "rec_credit_more": "Credit the professionals who worked on it ({count, plural, =0 {none credited yet} one {# credited} other {# credited}})",
       "invites_note": "Credited professionals will be invited to Arco once your project is approved and listed.",
+      "publish_trigger": "Publish",
+      "publishing": "Publishing…",
       "trigger_again": "Submit again",
       "rejected_title": "This project was rejected",
       "rejected_what_now": "You can edit the project and submit it again, so it can be reviewed once more."

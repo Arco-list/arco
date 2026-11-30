@@ -370,6 +370,7 @@ async function fetchSpaceRows(
       .from("project_features")
       .select("project_id, spaces!inner(slug), projects!inner(status, slug), project_photos!project_photos_feature_id_fkey(id)")
       .eq("projects.status", "published")
+      .eq("projects.sector" as never, "residential")
       .not("projects.slug", "is", null)
       .order("id", { ascending: true })
       .range(from, from + PAGE - 1)
@@ -395,6 +396,8 @@ export async function getHubs(
       .from("projects")
       .select("id, address_city, address_region, project_type, project_type_category_id, kind, primary_space:spaces!projects_primary_space_id_fkey(slug)")
       .eq("status", "published")
+      // De hubs zijn woonpagina's (migratie 384).
+      .eq("sector" as never, "residential")
       .not("slug", "is", null),
     supabase
       .from("categories")
@@ -750,6 +753,7 @@ export async function getHubProjects(hub: Hub): Promise<HubProjectCard[]> {
     .from("projects")
     .select("id, slug, title, translations, address_city, project_type")
     .eq("status", "published")
+    .eq("sector" as never, "residential")
     .not("slug", "is", null)
     .order("published_at", { ascending: false, nullsFirst: false })
   if ((hub.kind === "province" || hub.kind === "type-province" || hub.kind === "scope-province" || hub.kind === "space-province") && hub.region) {
@@ -798,6 +802,7 @@ export async function getHubProjects(hub: Hub): Promise<HubProjectCard[]> {
       .select("id, primary_space:spaces!projects_primary_space_id_fkey!inner(slug)")
       .eq("kind", "partial")
       .eq("status", "published")
+      .eq("sector" as never, "residential")
       .eq("primary_space.slug", hub.spaceValue)
     for (const p of (partials ?? []) as Array<{ id: string }>) {
       if (!seen.has(p.id)) { seen.add(p.id); ids.push(p.id) }
