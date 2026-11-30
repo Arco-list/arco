@@ -1,5 +1,7 @@
 "use client"
 
+import { SectorCell, SectorFilter, matchesSector } from "@/components/admin/sector-cell"
+
 import { Fragment, useEffect, useMemo, useState } from "react"
 import { useLocale, useTranslations } from "next-intl"
 import { ChevronRight, Home, Hammer, Building2, Sofa } from "lucide-react"
@@ -60,7 +62,7 @@ type Props = {
 const COPY = {
   en: {
     type: "Name", status: "Status", homepage: "Homepage", publishes: "Shown to", projects: "Projects",
-    groupScopes: "Project", groupPartial: "Space project", groupProjects: "Building types",
+    groupScopes: "Project scope", groupPartial: "Space project", groupProjects: "Project types",
     groupScopesSub: (n: number, total: number) => `${n} ${n === 1 ? "scope" : "scopes"} · ${total} ${total === 1 ? "project" : "projects"}`,
     groupProjectsSub: (n: number, total: number) => `${n} ${n === 1 ? "type" : "types"} · ${total} ${total === 1 ? "project" : "projects"}`,
     groupPartialSub: (n: number, total: number) => `${n} ${n === 1 ? "space" : "spaces"} · ${total} ${total === 1 ? "space project" : "space projects"}`,
@@ -74,7 +76,7 @@ const COPY = {
   },
   nl: {
     type: "Naam", status: "Status", homepage: "Homepage", publishes: "Zichtbaar voor", projects: "Projecten",
-    groupScopes: "Project", groupPartial: "Ruimteproject", groupProjects: "Gebouwtypes",
+    groupScopes: "Projectscope", groupPartial: "Ruimteproject", groupProjects: "Projecttypes",
     groupScopesSub: (n: number, total: number) => `${n} ${n === 1 ? "scope" : "scopes"} · ${total} ${total === 1 ? "project" : "projecten"}`,
     groupProjectsSub: (n: number, total: number) => `${n} ${n === 1 ? "type" : "types"} · ${total} ${total === 1 ? "project" : "projecten"}`,
     groupPartialSub: (n: number, total: number) => `${n} ${n === 1 ? "ruimte" : "ruimtes"} · ${total} ${total === 1 ? "ruimteproject" : "ruimteprojecten"}`,
@@ -109,6 +111,7 @@ export function ProjectsTab({ types, spaces, services, serviceSpaces, partialCou
     .join(" · ")
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [rowMenu, setRowMenu] = useState<RowMenu | null>(null)
+  const [sectorView, setSectorView] = useState<"residential" | "public" | null>(null)
 
   const q = search.trim().toLowerCase()
 
@@ -116,8 +119,9 @@ export function ProjectsTab({ types, spaces, services, serviceSpaces, partialCou
     () => types
       .slice()
       .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99) || a.name.localeCompare(b.name))
+      .filter((t) => matchesSector(t.sector ?? "residential", sectorView))
       .filter((t) => !q || t.name.toLowerCase().includes(q) || (t.nameNl ?? "").toLowerCase().includes(q) || t.slug.toLowerCase().includes(q)),
-    [types, q],
+    [types, q, sectorView],
   )
 
   // De scopes zijn vast (lib/project-translations): geen status- of
@@ -220,6 +224,7 @@ export function ProjectsTab({ types, spaces, services, serviceSpaces, partialCou
         <td></td>
         <td></td>
         <td></td>
+        <td></td>
       </tr>
     )
   }
@@ -233,12 +238,14 @@ export function ProjectsTab({ types, spaces, services, serviceSpaces, partialCou
 
   return (
     <>
+      <SectorFilter value={sectorView} onChange={setSectorView} />
       <div className="arco-table-wrap max-w-full min-w-0">
         <table className="arco-table" style={{ minWidth: 900 }}>
           <thead>
             <tr>
               <th>{c.type}</th>
               <th>{c.status}</th>
+              <th>Sector</th>
               <th>{c.homepage}</th>
               <th>{c.publishes}</th>
               <th>{c.projects}</th>
@@ -248,7 +255,7 @@ export function ProjectsTab({ types, spaces, services, serviceSpaces, partialCou
           <tbody>
             {!showProjects && !showPartial && !showScopes ? (
               <tr>
-                <td colSpan={6} style={{ height: 96, textAlign: "center", color: "var(--text-disabled)" }}>{c.noMatch}</td>
+                <td colSpan={7} style={{ height: 96, textAlign: "center", color: "var(--text-disabled)" }}>{c.noMatch}</td>
               </tr>
             ) : (
               <>
@@ -270,6 +277,7 @@ export function ProjectsTab({ types, spaces, services, serviceSpaces, partialCou
                         </td>
                         <td><span className="arco-table-secondary">{c.fixed}</span></td>
                         <td><span className="arco-table-secondary">—</span></td>
+                        <td><span className="arco-table-secondary">—</span></td>
                         <td>{scopePublishers(slug) ? <span className="arco-table-primary" style={{ fontWeight: 400 }}>{scopePublishers(slug)}</span> : <span className="arco-table-secondary">—</span>}</td>
                         <td>{count(scopeCounts[slug] ?? 0)}</td>
                         <td></td>
@@ -281,7 +289,7 @@ export function ProjectsTab({ types, spaces, services, serviceSpaces, partialCou
                   <Fragment key="partial">
                     {groupRow("partial", c.groupPartial, c.groupPartialSub(partialRows.length, totalPartial))}
                     {expanded.has("partial") && (partialRows.length === 0 ? (
-                      <tr><td colSpan={6} style={{ height: 64, textAlign: "center", color: "var(--text-disabled)" }}>{c.nonePartial}</td></tr>
+                      <tr><td colSpan={7} style={{ height: 64, textAlign: "center", color: "var(--text-disabled)" }}>{c.nonePartial}</td></tr>
                     ) : partialRows.map((s) => {
                       const Mark = spaceMark(s.slug)
                       const Icon = Mark ?? resolveFeatureIcon(s.iconKey ?? s.slug)
@@ -300,6 +308,7 @@ export function ProjectsTab({ types, spaces, services, serviceSpaces, partialCou
                             </div>
                           </td>
                           <td>{statusButton(s.isActive, () => onToggleSpaceStatus(s, !s.isActive))}</td>
+                          <td><SectorCell kind="space" id={s.id} value={s.sector ?? "residential"} /></td>
                           <td>{homepageButton(s.inHomeCarrousel, () => onToggleSpaceHomepage(s, !s.inHomeCarrousel))}</td>
                           <td>{publishers ? <span className="arco-table-primary" style={{ fontWeight: 400 }}>{publishers}</span> : <span className="arco-table-secondary">—</span>}</td>
                           <td>{count(partialCounts[s.id] ?? 0)}</td>
@@ -313,7 +322,7 @@ export function ProjectsTab({ types, spaces, services, serviceSpaces, partialCou
                   <Fragment key="projects">
                     {groupRow("projects", c.groupProjects, c.groupProjectsSub(typeRows.length, totalProjects))}
                     {expanded.has("projects") && (typeRows.length === 0 ? (
-                      <tr><td colSpan={6} style={{ height: 64, textAlign: "center", color: "var(--text-disabled)" }}>{c.none}</td></tr>
+                      <tr><td colSpan={7} style={{ height: 64, textAlign: "center", color: "var(--text-disabled)" }}>{c.none}</td></tr>
                     ) : typeRows.map((t) => {
                       const Icon = SUBTYPE_ICON_MAP[`house-${t.slug}`] ?? Home
                       return (
@@ -330,6 +339,7 @@ export function ProjectsTab({ types, spaces, services, serviceSpaces, partialCou
                             </div>
                           </td>
                           <td>{statusButton(t.isActive, () => onToggleStatus(t, !t.isActive))}</td>
+                          <td><SectorCell kind="category" id={t.id} value={t.sector ?? "residential"} /></td>
                           <td>{homepageButton(t.inHomeCarrousel, () => onToggleHomepage(t, !t.inHomeCarrousel))}</td>
                           <td><span className="arco-table-secondary">—</span></td>
                           <td>{count(t.count)}</td>

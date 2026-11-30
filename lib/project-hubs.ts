@@ -400,6 +400,8 @@ export async function getHubs(
       .from("categories")
       .select("id, slug")
       .eq("category_type", "Project")
+      // De woon-hubs: geen public types (migratie 383).
+      .in("sector" as never, ["residential", "both"])
       .is("parent_id", null),
     fetchSpaceRows(supabase),
   ])

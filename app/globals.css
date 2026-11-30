@@ -5472,6 +5472,36 @@ body.no-scroll {
   overflow-y: auto;
 }
 
+/* Telefoon: pop-ups als sheet die van onderen inschuift, over de volle
+   breedte en hooguit schermhoog — een grote pop-up (collectiekiezer) vult
+   zo het scherm, een kleine bevestiging blijft compact onderaan. Breedtes
+   en hoogtes die een pop-up inline zet, tellen hier niet. */
+@keyframes arco-sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@media (max-width: 768px) {
+  .popup-overlay { align-items: flex-end; }
+  .popup-card {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: 100dvh !important;
+    margin: 0 !important;
+    border-radius: 12px 12px 0 0 !important;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+    /* Zijmarges als de pagina's (.wrap). */
+    padding-left: 24px;
+    padding-right: 24px;
+    animation: arco-sheet-up 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+@media (max-width: 480px) {
+  .popup-card { padding-left: 16px; padding-right: 16px; }
+}
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+  .popup-card { animation: none; }
+}
+
 .popup-header {
   display: flex;
   align-items: center;
@@ -7450,6 +7480,9 @@ body.no-scroll {
     width: 100%;
     border-right: none;
   }
+  /* Filters (niet het menu-paneel): van onderen naar boven, schermvullend. */
+  .discover-drawer:not(.mobile-nav-drawer) { transform: translateY(100%); }
+  .discover-drawer:not(.mobile-nav-drawer)[data-open="true"] { transform: translateY(0); }
 }
 
 .discover-drawer-header {

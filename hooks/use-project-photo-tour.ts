@@ -261,6 +261,9 @@ export function useProjectPhotoTour({ supabase, projectId }: UseProjectPhotoTour
       .from("spaces")
       .select("id,name,slug,sort_order")
       .eq("is_active", true)
+      // Woonprojecten taggen met woonruimtes; public ruimtes (Lobby, Bar)
+      // komen erbij zodra een project een sector heeft (migratie 383).
+      .in("sector" as never, ["residential", "both"])
       .order("sort_order", { ascending: true, nullsFirst: false })
       .order("name", { ascending: true })
 

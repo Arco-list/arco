@@ -1,5 +1,7 @@
 "use client"
 
+import { SectorCell, SectorFilter, matchesSector } from "@/components/admin/sector-cell"
+
 import { useMemo, useState } from "react"
 import { useLocale, useTranslations } from "next-intl"
 import { MoreHorizontal } from "lucide-react"
@@ -70,6 +72,7 @@ export function SpacesTab({ spaces, services, serviceSpaces, search, pending, on
   const label = (s: AdminSpaceRow) => (tf.has(s.slug) ? tf(s.slug) : s.name)
   const [rowMenu, setRowMenu] = useState<{ space: AdminSpaceRow; x: number; y: number } | null>(null)
   const [editId, setEditId] = useState<string | null>(null)
+  const [sectorView, setSectorView] = useState<"residential" | "public" | null>(null)
 
   const serviceName = (s: AdminCategoryRow) => (nl && s.nameNl ? s.nameNl : s.name)
   const publishersBySpace = useMemo(() => {
@@ -88,9 +91,10 @@ export function SpacesTab({ spaces, services, serviceSpaces, search, pending, on
     () => spaces
       .slice()
       .sort((a, b) => a.sortOrder - b.sortOrder)
+      .filter((s) => matchesSector(s.sector ?? "residential", sectorView))
       .filter((s) => !q || label(s).toLowerCase().includes(q) || s.name.toLowerCase().includes(q) || s.slug.toLowerCase().includes(q)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [spaces, q, locale],
+    [spaces, q, locale, sectorView],
   )
   const editing = spaces.find((s) => s.id === editId) ?? null
 
@@ -101,12 +105,14 @@ export function SpacesTab({ spaces, services, serviceSpaces, search, pending, on
 
   return (
     <>
+      <SectorFilter value={sectorView} onChange={setSectorView} />
       <div className="arco-table-wrap max-w-full min-w-0">
         <table className="arco-table" style={{ minWidth: 900 }}>
           <thead>
             <tr>
               <th>{c.space}</th>
               <th>{c.status}</th>
+              <th>Sector</th>
               <th>{c.homepage}</th>
               <th>{c.publishes}</th>
               <th>{c.photos}</th>
@@ -115,7 +121,7 @@ export function SpacesTab({ spaces, services, serviceSpaces, search, pending, on
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={6} style={{ height: 96, textAlign: "center", color: "var(--text-disabled)" }}>{q ? c.noMatch : c.none}</td></tr>
+              <tr><td colSpan={7} style={{ height: 96, textAlign: "center", color: "var(--text-disabled)" }}>{q ? c.noMatch : c.none}</td></tr>
             ) : rows.map((s) => {
               // De illustratie van /projects; zonder eigen tekening het pictogram.
               const Mark = spaceMark(s.slug)
@@ -142,6 +148,7 @@ export function SpacesTab({ spaces, services, serviceSpaces, search, pending, on
                       <span>{s.isActive ? c.active : c.inactive}</span>
                     </button>
                   </td>
+                  <td><SectorCell kind="space" id={s.id} value={s.sector ?? "residential"} /></td>
                   <td>
                     <button type="button" className="arco-table-status hover:opacity-70 transition-opacity cursor-pointer" disabled={pending}
                       title={s.inHomeCarrousel ? c.onHome : c.toHome}

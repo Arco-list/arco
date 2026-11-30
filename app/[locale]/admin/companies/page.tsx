@@ -517,6 +517,28 @@ async function loadAdminCompaniesData() {
     }
   }
 
+  // Projecten inventariseren (migratie 380): de laatste taak per bedrijf en
+  // hoeveel gevonden projecten nog wachten op een keuze.
+  const projectJobByCompany = new Map<string, NonNullable<AdminCompanyRow["projectJob"]>>()
+  const projectCandidatesByCompany = new Map<string, number>()
+  {
+    const svc = createServiceRoleSupabaseClient() as any
+    const since = new Date(Date.now() - 30 * 86_400_000).toISOString()
+    const { data: jobRows } = await svc.from("company_project_jobs")
+      .select("company_id, kind, stage, progress_done, progress_total, error, state")
+      .or(`stage.not.in.(done,error),created_at.gte.${since}`)
+      .order("created_at", { ascending: false }).limit(1000)
+    for (const j of (jobRows ?? []) as Array<{ company_id: string; kind: "inventory" | "import"; stage: string; progress_done: number; progress_total: number; error: string | null; state: { runLocal?: boolean } | null }>) {
+      if (projectJobByCompany.has(j.company_id)) continue
+      projectJobByCompany.set(j.company_id, { kind: j.kind, stage: j.stage, done: j.progress_done, total: j.progress_total, error: j.error, local: Boolean(j.state?.runLocal) })
+    }
+    for (let from = 0; from < 20_000; from += 1000) {
+      const { data: cands } = await svc.from("company_project_candidates").select("company_id").eq("status", "found").range(from, from + 999)
+      for (const c of (cands ?? []) as Array<{ company_id: string }>) projectCandidatesByCompany.set(c.company_id, (projectCandidatesByCompany.get(c.company_id) ?? 0) + 1)
+      if (!cands || cands.length < 1000) break
+    }
+  }
+
   // Build company rows
   const companyRows: AdminCompanyRow[] = companies.map((company) => {
     // Detect unclaimed companies: unlisted + no active team members
@@ -640,6 +662,8 @@ async function loadAdminCompaniesData() {
       seoClicks28d: (company as any).seo_clicks_28d ?? null,
       seoCtr28d: (company as any).seo_ctr_28d != null ? Number((company as any).seo_ctr_28d) : null,
       seoPosition28d: (company as any).seo_position_28d != null ? Number((company as any).seo_position_28d) : null,
+      projectJob: projectJobByCompany.get(company.id) ?? null,
+      projectCandidatesFound: projectCandidatesByCompany.get(company.id) ?? 0,
     }
   })
 

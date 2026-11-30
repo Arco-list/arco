@@ -65,9 +65,38 @@ function useTrimmed(url: string | null): Fit {
         const bx = x0 / scale, by = y0 / scale, bw = (x1 - x0 + 1) / scale, bh = (y1 - y0 + 1) / scale
         // Vrijwel vol: een eigen achtergrond, dus het vak vullen.
         if (bw * bh > 0.85 * w * h) { done({ src: null, full: true }); return }
+        // Uitsnijden (hooguit 1200px, ruim genoeg voor een kaart) en de
+        // achtergrond doorzichtig maken: vanaf de randen elke aaneengesloten
+        // pixel in de achtergrondkleur. Zonder dit blijft een lichtgrijze
+        // studio-achtergrond (mdf italia: #EAEAEA) als vlak staan binnen het
+        // kader van het product, boven de lage delen van een bank.
+        const k = Math.min(1, 1200 / Math.max(bw, bh))
         const out = document.createElement("canvas")
-        out.width = Math.round(bw); out.height = Math.round(bh)
-        out.getContext("2d")!.drawImage(img, bx, by, bw, bh, 0, 0, out.width, out.height)
+        out.width = Math.max(1, Math.round(bw * k)); out.height = Math.max(1, Math.round(bh * k))
+        const octx = out.getContext("2d", { willReadFrequently: true })!
+        octx.drawImage(img, bx, by, bw, bh, 0, 0, out.width, out.height)
+        const bgc = lightBg ?? [255, 255, 255]
+        const ow = out.width, oh = out.height
+        const pix = octx.getImageData(0, 0, ow, oh)
+        const d = pix.data
+        const near = (i: number) => d[i + 3] < 16 || (Math.abs(d[i] - bgc[0]) <= 16 && Math.abs(d[i + 1] - bgc[1]) <= 16 && Math.abs(d[i + 2] - bgc[2]) <= 16)
+        const seen = new Uint8Array(ow * oh)
+        const stack: number[] = []
+        for (let x = 0; x < ow; x++) { stack.push(x, (oh - 1) * ow + x) }
+        for (let y = 0; y < oh; y++) { stack.push(y * ow, y * ow + ow - 1) }
+        while (stack.length) {
+          const p = stack.pop()!
+          if (seen[p]) continue
+          seen[p] = 1
+          if (!near(p * 4)) continue
+          d[p * 4 + 3] = 0
+          const x = p % ow, y = (p - x) / ow
+          if (x > 0) stack.push(p - 1)
+          if (x < ow - 1) stack.push(p + 1)
+          if (y > 0) stack.push(p - ow)
+          if (y < oh - 1) stack.push(p + ow)
+        }
+        octx.putImageData(pix, 0, 0)
         done({ src: out.toDataURL("image/png"), full: false })
       } catch {
         done({ src: null, full: false })

@@ -2,6 +2,7 @@
 
 import { Resend } from "resend"
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server"
+import { logger } from "@/lib/logger"
 import { updateContactStage } from "@/lib/apollo-client"
 import { getSubscribedSince, getSubscriberStats } from "@/lib/subscriptions/subscriber-stats"
 
@@ -319,6 +320,9 @@ export type SalesClaimedCompany = {
   ownerAvatarUrl: string | null
   website: string | null
   domain: string | null
+  /** companies.source — 'manual' + status 'added' is een showcase in
+   *  voorbereiding (promote: projecten worden geïnventariseerd). */
+  source: string | null
 }
 
 export type SalesCompanyRow = {
@@ -941,7 +945,7 @@ export async function fetchSalesCompanies(filters: FetchSalesCompaniesFilters = 
       Array.from({ length: Math.ceil(companyIds.length / CHUNK) }, (_, i) =>
         supabase
           .from("companies")
-          .select("id, name, slug, logo_url, city, phone, owner_id, status, status_changed_at, website, domain, primary_service:categories!companies_primary_service_id_fkey(name)")
+          .select("id, name, slug, logo_url, city, phone, owner_id, status, status_changed_at, website, domain, source, primary_service:categories!companies_primary_service_id_fkey(name)")
           .in("id", companyIds.slice(i * CHUNK, (i + 1) * CHUNK)),
       ),
     )
@@ -1004,6 +1008,7 @@ export async function fetchSalesCompanies(filters: FetchSalesCompaniesFilters = 
         ownerAvatarUrl: ownerProfile?.avatar_url ?? null,
         website: cc.website ?? null,
         domain: cc.domain ?? null,
+        source: cc.source ?? null,
       })
     }
   }
@@ -4347,40 +4352,60 @@ export async function syncResendEmailStats() {
   }
 }
 
-/** Promote a catalogued outreach company ("added") to a visible showcase
- *  ("prospected") — the missing bridge between the Sales pipeline and
- *  the marketplace. Claimed companies manage their own visibility and
- *  are never touched. */
-export async function promoteCompanyToShowcase(companyId: string): Promise<{ success: boolean; slug?: string | null; error?: string }> {
+/**
+ * Promote a catalogued outreach company to Showcase — in drie stappen,
+ * zodat er nooit een lege showcasepagina live staat:
+ *
+ *   1. Nu: source wordt 'manual' (kanaal Showcase via regel 3b van
+ *      showcase-evidence: added + manual), lopende outreach pauzeert, en
+ *      de projecten van de site worden op de achtergrond geïnventariseerd
+ *      (lib/company-projects). De status blijft 'added': onzichtbaar, maar
+ *      wel in /admin/companies, waar je de gevonden projecten kiest.
+ *   2. Een admin zet het eerste project live: syncCompanyListedStatus
+ *      maakt het bedrijf 'prospected' (Showcased, zichtbaar).
+ *   3. Op dat moment gaan de gepauzeerde contacten terug naar 'not
+ *      started' en neemt de dagelijkse release ze mee met het
+ *      showcaseverhaal (zelfde limiet en bouncebewaking).
+ *
+ * Claimed companies manage their own visibility and are never touched.
+ */
+export async function promoteCompanyToShowcase(companyId: string): Promise<{ success: boolean; inventory?: "started" | "running" | "no_website"; error?: string }> {
+  // Een "use server"-export is publiek aanroepbaar: alleen admins.
+  const { createServerActionSupabaseClient } = await import("@/lib/supabase/server")
+  const { isAdminUser } = await import("@/lib/auth-utils")
+  const auth = await createServerActionSupabaseClient()
+  const { data: { user } } = await auth.auth.getUser()
+  if (!user) return { success: false, error: "You must be signed in." }
+  const { data: profile } = await auth.from("profiles").select("user_types, admin_role").eq("id", user.id).maybeSingle()
+  if (!isAdminUser(profile?.user_types, profile?.admin_role)) return { success: false, error: "Admin access required." }
+
   const supabase = createServiceRoleSupabaseClient()
   const { data: company } = await supabase
     .from("companies")
-    .select("id, status, owner_id, slug, source")
+    .select("id, status, owner_id, slug, source, domain, website")
     .eq("id", companyId)
     .maybeSingle()
   if (!company) return { success: false, error: "Company not found." }
   if (company.owner_id) return { success: false, error: "Company is already claimed — it manages its own visibility." }
-  if (company.status === "prospected" || company.status === "listed") return { success: true, slug: company.slug }
+  if (company.status === "prospected" || company.status === "listed") return { success: true }
 
-  // The companies_apollo_not_showcased check guards against BULK Apollo
-  // records surfacing unvetted. This action is a deliberate per-company
-  // human promotion — reclassify to 'manual' (provenance stays via
-  // apollo_account_id) so the guard keeps protecting against mass flips.
-  const updates: Record<string, unknown> = { status: "prospected" }
-  if (company.source === "apollo") updates.source = "manual"
-
-  const { error } = await supabase
-    .from("companies")
-    .update(updates as never)
-    .eq("id", companyId)
-    .is("owner_id", null)
-  if (error) return { success: false, error: error.message }
+  // 'manual' maakt het een showcase in voorbereiding: kanaal Showcase en
+  // zichtbaar in /admin/companies. Apollo-herkomst blijft in
+  // apollo_account_id; de constraint companies_apollo_not_showcased
+  // houdt bulkrecords tegen, dit is een bewuste keuze per bedrijf.
+  if (company.source !== "manual") {
+    const { error } = await supabase
+      .from("companies")
+      .update({ source: "manual" } as never)
+      .eq("id", companyId)
+      .is("owner_id", null)
+    if (error) return { success: false, error: error.message }
+  }
 
   // Pause any unfinished outreach sequence: the pitch changes once the
   // company is showcased ("your work is featured — claim it"), so queued
-  // generic drip emails must not keep sending. Cancel pending queue rows
-  // and mark the contacts' sequences paused; the admin restarts outreach
-  // manually with the showcase angle.
+  // generic drip emails must not keep sending. The sequence restarts on
+  // its own once the first project goes live (syncCompanyListedStatus).
   await supabase
     .from("email_drip_queue")
     .update({ cancelled_at: new Date().toISOString(), cancelled_reason: "promoted_to_showcase" } as never)
@@ -4393,10 +4418,21 @@ export async function promoteCompanyToShowcase(companyId: string): Promise<{ suc
     .eq("company_id", companyId)
     .eq("sequence_status", "active")
 
-  // Surface it on the discover/hubs right away.
-  try { await supabase.rpc("refresh_all_materialized_views") } catch { /* next cron refresh picks it up */ }
-  logger.info("admin-sales", "Company promoted to showcase", { companyId })
-  return { success: true, slug: company.slug }
+  // Projecten inventariseren (migratie 380), tenzij er al een loopt.
+  let inventory: "started" | "running" | "no_website" = "no_website"
+  if (company.domain || company.website) {
+    const sb = supabase as any
+    const { data: active } = await sb.from("company_project_jobs").select("id").eq("company_id", companyId).eq("kind", "inventory").not("stage", "in", "(done,error)").limit(1)
+    if (active?.length) inventory = "running"
+    else {
+      const { error } = await sb.from("company_project_jobs").insert({ company_id: companyId, kind: "inventory", stage: "queued", requested_by: user.id, state: { trigger: "showcase" } })
+      if (error) logger.error("Showcase inventory start failed", { companyId }, error as any)
+      else inventory = "started"
+    }
+  }
+
+  logger.info("Company promoted to showcase (preparing)", { scope: "admin-sales", companyId, inventory })
+  return { success: true, inventory }
 }
 
 /**

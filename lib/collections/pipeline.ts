@@ -92,14 +92,14 @@ async function loadCategories(sb: any): Promise<Cats> {
   return { lines: rows.map((r) => ({ slug: r.slug, path: path(r) })), idBySlug: new Map(rows.map((r) => [r.slug, r.id])), levels }
 }
 
-async function submitBatch(requests: BatchRequest[]): Promise<string | null> {
+export async function submitBatch(requests: BatchRequest[]): Promise<string | null> {
   if (requests.length === 0) return null
   const batch = await anthropic().messages.batches.create({ requests } as any)
   return batch.id
 }
 
 /** De uitkomsten van een batch, of null als hij nog loopt. */
-async function readBatch(id: string): Promise<Map<string, any | null> | null> {
+export async function readBatch(id: string): Promise<Map<string, any | null> | null> {
   const client = anthropic()
   const batch = await client.messages.batches.retrieve(id)
   if (batch.processing_status !== "ended") return null
@@ -138,7 +138,7 @@ const cleanName = (s: string) => s.replace(/[™®©]/g, "").replace(/\s+/g, " "
 const SKIP_PATH = /(\/|^)(blog|news|press|journal|magazine|stories|events?|contact|careers?|jobs|vacatures|privacy|cookies?|terms|legal|imprint|impressum|disclaimer|login|account|cart|checkout|wishlist|search|faq|downloads?|sitemap|tag|author|feed|wp-|cdn-cgi|policies)(\/|$|-)/i
 const SKIP_EXT = /\.(pdf|jpe?g|png|webp|gif|svg|zip|dwg|dxf|xml|mp4|json)(\?|$)/i
 
-function siteUrls(links: Array<{ url: string; title?: string }>, origin: string): Array<{ url: string; title: string | null }> {
+export function siteUrls(links: Array<{ url: string; title?: string }>, origin: string): Array<{ url: string; title: string | null }> {
   const host = stripWww(new URL(origin).hostname)
   const seen = new Set<string>()
   const rows: Array<{ url: string; title: string | null; path: string }> = []
@@ -168,7 +168,7 @@ function siteUrls(links: Array<{ url: string; title?: string }>, origin: string)
  *  en voor de categoriepagina's onder een gekozen index (edra.com). Een
  *  <link rel="next"> (oneindig scrollen, henge07.com) komt mee als rel "next". */
 type PageLink = { url: string; title?: string; rel?: "next" }
-async function pageLinks(pageUrl: string): Promise<PageLink[]> {
+export async function pageLinks(pageUrl: string): Promise<PageLink[]> {
   try {
     const res = await fetch(pageUrl, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; ArcoBot/1.0)", Accept: "text/html" },
@@ -208,7 +208,7 @@ const MAX_PAGINATION = 5
 /** De gekozen pagina's, aangevuld met (1) de categoriepagina's eronder en
  *  (2) de volgende pagina's van een lijst die doorbladert (henge07.com:
  *  /products/tables/page/2/). Alleen HTML ophalen, gratis. */
-async function expandPages(picked: string[], origin: string): Promise<string[]> {
+export async function expandPages(picked: string[], origin: string): Promise<string[]> {
   const cache = new Map<string, PageLink[]>()
   const linksOf = async (u: string) => {
     if (!cache.has(u)) cache.set(u, await pageLinks(u))

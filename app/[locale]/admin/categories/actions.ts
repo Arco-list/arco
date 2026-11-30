@@ -962,3 +962,20 @@ export async function swapProductCategoryOrderAction(
   revalidatePath("/admin/categories")
   return createSuccessResponse({ success: true as const })
 }
+
+/** De sector van een projecttype of ruimte: wonen, public of beide (migratie 383). */
+export async function setSectorAction(input: { kind: "category" | "space"; id: string; sector: string }): Promise<ActionResult> {
+  const parsed = z.object({ kind: z.enum(["category", "space"]), id: z.string().uuid(), sector: z.enum(["residential", "public", "both"]) }).safeParse(input)
+  if (!parsed.success) return createErrorResponse('VALIDATION', 'Invalid input', { input }, 'admin-sector')
+  const { error } = await assertAdmin()
+  if (error) return createErrorResponse('AUTH', error.message, { userId: null }, 'admin-sector')
+  const serviceSupabase = createServiceRoleSupabaseClient() as any
+  const { error: updateError } = await serviceSupabase
+    .from(parsed.data.kind === "space" ? "spaces" : "categories")
+    .update({ sector: parsed.data.sector })
+    .eq("id", parsed.data.id)
+  if (updateError) return createErrorResponse('DATABASE', updateError.message, { id: parsed.data.id }, 'admin-sector')
+  revalidatePath("/admin/categories")
+  revalidatePath("/projects")
+  return createSuccessResponse({ id: parsed.data.id, sector: parsed.data.sector })
+}

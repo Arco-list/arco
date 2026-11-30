@@ -85,6 +85,8 @@ export const useProjectTaxonomyOptions = (supabase: SupabaseClient) => {
         .from("categories")
         .select("id,name,slug,sort_order,parent_id,is_listing_type")
         .eq("is_active", true)
+        // Alleen wonen: public types horen bij arco public (migratie 383).
+        .in("sector" as never, ["residential", "both"])
         .order("sort_order", { ascending: true, nullsFirst: false })
         .order("name", { ascending: true })
 

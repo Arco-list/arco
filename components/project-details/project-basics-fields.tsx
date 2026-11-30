@@ -90,11 +90,11 @@ export const ProjectBasicsFields = ({
 
     <div>
       <label className="block body-regular font-medium text-foreground mb-3">
-        Building type <span className="text-red-500">*</span>
+        Project type <span className="text-red-500">*</span>
       </label>
       <CustomDropdown
         field="buildingType"
-        placeholder="Select a building type"
+        placeholder="Select a project type"
         value={formData.buildingType}
         options={buildingTypeOptions}
         onSelect={onDropdownSelect}

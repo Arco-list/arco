@@ -105,6 +105,14 @@ export const SPACE_NOUNS: Record<string, { nl: string; en: string }> = {
   "garden-house": { nl: "Tuinhuizen", en: "Garden houses" },
   hallway: { nl: "Hallen", en: "Hallways" },
   other: { nl: "Overige ruimtes", en: "Other rooms" },
+  // arco public (migratie 383)
+  lobby: { nl: "Lobby's", en: "Lobbies" },
+  restaurant: { nl: "Restaurants", en: "Restaurants" },
+  bar: { nl: "Bars", en: "Bars" },
+  room: { nl: "Kamers", en: "Rooms" },
+  "shop-floor": { nl: "Winkelvloeren", en: "Shop floors" },
+  workspace: { nl: "Werkplekken", en: "Workspaces" },
+  "meeting-room": { nl: "Vergaderruimtes", en: "Meeting rooms" },
 }
 
 /** Enkelvoud, voor een kaart of specificatiebalk: een deelproject "is"
@@ -123,6 +131,14 @@ export const SPACE_LABELS_SINGULAR: Record<string, { nl: string; en: string }> =
   "garden-house": { nl: "Tuinhuis", en: "Garden house" },
   hallway: { nl: "Gang", en: "Hallway" },
   other: { nl: "Overig", en: "Other" },
+  // arco public (migratie 383)
+  lobby: { nl: "Lobby", en: "Lobby" },
+  restaurant: { nl: "Restaurant", en: "Restaurant" },
+  bar: { nl: "Bar", en: "Bar" },
+  room: { nl: "Kamer", en: "Room" },
+  "shop-floor": { nl: "Winkelvloer", en: "Shop floor" },
+  workspace: { nl: "Werkplek", en: "Workspace" },
+  "meeting-room": { nl: "Vergaderruimte", en: "Meeting room" },
 }
 
 export function spaceLabelSingular(space: string | null | undefined, locale: string): string | null {

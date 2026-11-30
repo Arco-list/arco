@@ -19,6 +19,7 @@ import {
   removeProspectFromFunnel,
   syncApolloNow,
   syncResendEmailStats,
+  promoteCompanyToShowcase,
   type ProspectEvent,
   type ProspectStatus,
   type SalesCompanyRow,
@@ -1779,7 +1780,10 @@ export function ProspectsClient({
           actually supports. */}
       {(() => {
         const claimed = rowMenu?.row.claimedCompany ?? null
-        const canShowcase = Boolean(rowMenu?.row.companyId && claimed && !claimed.ownerUserId && claimed.status === "added")
+        // Added + manual is een showcase in voorbereiding: projecten worden
+        // geïnventariseerd, Showcased volgt bij het eerste live project.
+        const preparing = Boolean(claimed && !claimed.ownerUserId && claimed.status === "added" && claimed.source === "manual")
+        const canShowcase = Boolean(rowMenu?.row.companyId && claimed && !claimed.ownerUserId && claimed.status === "added" && !preparing)
         return (
           <DropdownMenu open={Boolean(rowMenu)} onOpenChange={(open) => { if (!open) setRowMenu(null) }}>
             <DropdownMenuTrigger asChild>
@@ -1829,20 +1833,32 @@ export function ProspectsClient({
                   Add contact
                 </DropdownMenuItem>
               )}
-              {canShowcase && (
+              {(canShowcase || preparing) && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <a
-                      href={`/api/admin/promote-showcase?company_id=${rowMenu!.row.companyId}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                  {preparing ? (
+                    <DropdownMenuItem disabled className="text-xs" title="Projects are being inventoried — choose them in Companies. Showcased follows when the first project goes live.">
+                      Showcase in preparation
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem
                       className="text-xs cursor-pointer"
-                      onClick={() => toast.success("Showcase actief — bedrijfspagina geopend in nieuw tabblad")}
+                      onClick={() => {
+                        const row = rowMenu!.row
+                        void promoteCompanyToShowcase(row.companyId!).then((res) => {
+                          if (!res.success) { toast.error(res.error ?? "Promotion failed"); return }
+                          toast.success(`${row.companyName}: showcase in preparation`, {
+                            description: res.inventory === "no_website"
+                              ? "No website to inventory — add the projects in Companies."
+                              : "Projects are being inventoried in the background — choose them in Companies.",
+                          })
+                          reload()
+                        })
+                      }}
                     >
                       Promote to showcase
-                    </a>
-                  </DropdownMenuItem>
+                    </DropdownMenuItem>
+                  )}
                 </>
               )}
             </DropdownMenuContent>

@@ -49,6 +49,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/cron/company-projects",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/photo-detections",
       "schedule": "* * * * *"
     }

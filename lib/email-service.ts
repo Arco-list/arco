@@ -1018,7 +1018,7 @@ function renderDiscoverProjects(vars: EmailVariables, locale: EmailLocale = 'en'
         h1: 'Projects worth exploring',
         hi: (name?: string) => (name ? `Hi ${name},` : 'Hi,'),
         intro: 'Arco is home to a growing collection of architecture and interior design projects — from modern villas to thoughtful renovations.',
-        outro: 'Browse by style, location, building type, and more. Every project credits the professionals who made it happen.',
+        outro: 'Browse by style, location, project type, and more. Every project credits the professionals who made it happen.',
         button: 'Browse all projects',
       }
 

@@ -5,6 +5,7 @@ import { createServiceRoleSupabaseClient } from "@/lib/supabase/server"
 import { logger } from "@/lib/logger"
 import { toPublishScope } from "@/lib/publish-scope"
 import { hiddenKindsBySource } from "@/lib/recognition/photo-detections"
+import { isSector } from "@/lib/sector"
 import type { Metadata } from "next"
 
 export const metadata: Metadata = { title: "Categories" }
@@ -45,6 +46,7 @@ export default async function CategoriesPage() {
     imageUrl: row.image_url ?? null,
     cutoutUrl: row.cutout_url ?? null,
     inHomeCarrousel: row.in_home_carrousel ?? false,
+    sector: isSector(row.sector) ? row.sector : "residential",
   }))
 
   // Fetch product categories (separate table)
@@ -209,6 +211,7 @@ export default async function CategoriesPage() {
     updatedAt: row.updated_at ?? null,
     categoryType: row.category_type ?? null,
     categoryHierarchy: row.category_hierarchy ?? null,
+    sector: isSector(row.sector) ? row.sector : "residential",
     inHomeCarrousel: row.in_home_carrousel ?? false,
     imageUrl: row.image_url ?? null,
     publishScope: toPublishScope(row.publish_scope, row.can_publish_projects),

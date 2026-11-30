@@ -109,6 +109,21 @@ export async function syncCompanyListedStatus(companyId: string) {
     } else {
       logger.info("company-status", "Company status synced (has active projects)", { companyId, from: company.status, to: targetStatus })
       statusChanged = true
+      // Showcase in voorbereiding (promote, migratie 380): het eerste
+      // project staat live, nu mag de pitch eruit. De gepauzeerde
+      // contacten gaan terug naar 'not started'; de dagelijkse release
+      // (release-outreach-batch) neemt ze mee met het showcaseverhaal,
+      // binnen dezelfde limiet en bouncebewaking. Bedrijven zonder
+      // contact krijgen er een via syncPlatformProspects.
+      if (targetStatus === "prospected") {
+        const { error: resumeError } = await supabase
+          .from("prospects")
+          .update({ sequence_status: "not_started" } as never)
+          .eq("company_id", companyId)
+          .eq("sequence_status", "paused")
+        if (resumeError) logger.warn("Showcase sequence resume failed", { scope: "company-status", companyId, error: resumeError.message })
+        try { await supabase.rpc("refresh_all_materialized_views") } catch { /* de volgende verversing pakt het op */ }
+      }
     }
   } else if (!hasActiveProjects && company.status === "listed" && hasOwner) {
     // Auto-unlist: leave manually_unlisted alone. It's still false

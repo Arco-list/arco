@@ -85,6 +85,8 @@ export function useProjectTaxonomy(): ProjectTaxonomyState {
               "id,name,name_nl,slug,parent_id,sort_order,category_type,project_category_attributes(is_listable)",
             )
             .eq("is_active", true)
+            // Alleen wonen: public types (Hotel, Kantoor; migratie 383) horen bij arco public.
+            .in("sector" as never, ["residential", "both"])
             .order("sort_order", { ascending: true, nullsFirst: false })
             .order("name", { ascending: true }),
           supabase

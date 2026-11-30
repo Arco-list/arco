@@ -7,6 +7,7 @@ import { Info, MoreHorizontal, Plus } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { productGroupIcon } from "@/lib/icons/product-groups"
+import type { Sector } from "@/lib/sector"
 import { DETECT_MODES, effectiveDetectMode, type DetectMode } from "@/lib/recognition/detect-mode"
 
 import {
@@ -85,6 +86,8 @@ export type AdminCategoryRow = {
   updatedAt: string | null
   categoryType: string | null
   categoryHierarchy: number | null
+  /** Wonen, public of beide (migratie 383). */
+  sector?: Sector
   inHomeCarrousel: boolean
   imageUrl: string | null
   publishScope: PublishScope
@@ -108,6 +111,8 @@ export type AdminSpaceRow = {
   /** Uitsnede voor de cirkel op /projects (spaces.cutout_url). */
   cutoutUrl: string | null
   inHomeCarrousel: boolean
+  /** Wonen, public of beide (migratie 383). */
+  sector?: Sector
 }
 
 export type AdminProductCategoryRow = {

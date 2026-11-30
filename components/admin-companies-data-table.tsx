@@ -48,6 +48,8 @@ import {
   removeCompanyContactAction,
 } from "@/app/admin/companies/actions"
 import { deleteProjectAction, updateProjectProfessionalStatusAction } from "@/app/admin/projects/actions"
+import { startProjectInventory } from "@/app/admin/companies/project-inventory-actions"
+import { ProjectPicker } from "@/app/admin/companies/project-picker"
 import { EmailComposeModal } from "@/components/contact-card/email-compose-modal"
 import { ContactCard } from "@/components/contact-card/contact-card"
 import { useContactParam } from "@/hooks/use-contact-param"
@@ -306,6 +308,10 @@ export type AdminCompanyRow = {
   isPhotographer: boolean
   seoIndexed: boolean | null
   seoIndexationState: string | null
+  /** Projecten inventariseren (migratie 380): de laatste taak. */
+  projectJob?: { kind: "inventory" | "import"; stage: string; done: number; total: number; error: string | null; /** Wacht op pnpm pipeline:local. */ local?: boolean } | null
+  /** Gevonden projecten die nog op een keuze wachten. */
+  projectCandidatesFound?: number
   seoImpressions28d: number | null
   seoClicks28d: number | null
   seoCtr28d: number | null
@@ -399,6 +405,11 @@ function companyStatusDisabledReason(company: AdminCompanyRow, value: CompanySta
   }
   if ((value === ("prospected" as CompanyStatus) || value === ("added" as CompanyStatus)) && isClaimed) {
     return `Company already claimed by ${company.ownerName}`
+  }
+  // Geen lege showcasepagina: Showcased pas met een live project. Dat gaat
+  // vanzelf zodra een admin het eerste project live zet.
+  if (value === ("prospected" as CompanyStatus) && !company.hasPublishedProjects) {
+    return "Needs at least 1 live project — set automatically when the first one goes live"
   }
   // Invited is system-derived: only a credit from another professional
   // lands a company there — never an admin pick.
@@ -782,12 +793,42 @@ function DomainCell({ company, onVerify, onRefresh }: { company: AdminCompanyRow
   )
 }
 
+/** Voortgang van het projecten-inventariseren (migratie 380) in de Projects-kolom. */
+const PROJECT_JOB_ACTIVE = (j: AdminCompanyRow["projectJob"]) => Boolean(j && j.stage !== "done" && j.stage !== "error")
+function projectJobLabel(j: NonNullable<AdminCompanyRow["projectJob"]>): string {
+  if (j.local) return "Local run needed (pnpm pipeline:local)"
+  if (j.kind === "import") return j.total ? `Importing ${j.done}/${j.total}` : "Importing…"
+  switch (j.stage) {
+    case "queued": return "Queued…"
+    case "picking_pages": return "Mapping site…"
+    case "fetching_pages": return j.total ? `Reading pages ${j.done}/${j.total}` : "Reading pages…"
+    case "reading_pages": return "Finding projects…"
+    case "storing_images": return j.total ? `Saving images ${j.done}/${j.total}` : "Saving images…"
+    default: return "Working…"
+  }
+}
+
 export function AdminCompaniesDataTable({ data, serviceOptions }: Props) {
   const router = useRouter()
   // Shared Contact Card slide-over — URL-driven via ?contact=<email>.
   // ContactsCell's "Details" items call contactParam.open(email); this
   // top-level mount renders the panel.
   const contactParam = useContactParam()
+  // Projecten inventariseren: de kiezer, en verversen zolang er een taak loopt.
+  const [projectPickerCompany, setProjectPickerCompany] = useState<{ id: string; name: string } | null>(null)
+  const anyProjectJobActive = data.some((c) => PROJECT_JOB_ACTIVE(c.projectJob))
+  useEffect(() => {
+    if (!anyProjectJobActive) return
+    const t = setInterval(() => router.refresh(), 20_000)
+    return () => clearInterval(t)
+  }, [anyProjectJobActive, router])
+  const inventoryProjects = async (company: AdminCompanyRow, pageUrl?: string | null) => {
+    const res = await startProjectInventory(company.id, pageUrl)
+    if ("error" in res) { toast.error(res.error); return }
+    if (!res.started) toast.message(`${company.name} is already being inventoried`)
+    else toast.success(`Inventorying the projects of ${company.name} — progress shows in the Projects column`)
+    router.refresh()
+  }
   const [showAddModal, setShowAddModal] = useState(false)
   // Inline name edit, opened from the company-name menu. Mirrors
   // DomainCell: edit in place in the table rather than in a dialog.
@@ -1123,6 +1164,33 @@ export function AdminCompaniesDataTable({ data, serviceOptions }: Props) {
             Edit company
           </a>
         </DropdownMenuItem>
+        {/* Projecten van de eigen site ophalen, zoals collecties bij merken. */}
+        {company.type === "company" && (
+          <>
+            <DropdownMenuItem
+              className="text-xs cursor-pointer"
+              disabled={PROJECT_JOB_ACTIVE(company.projectJob) || !(company.domain || company.website)}
+              onClick={() => void inventoryProjects(company)}
+            >
+              {company.domain || company.website ? "Inventory projects" : "Inventory projects (add a domain first)"}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="text-xs cursor-pointer"
+              disabled={PROJECT_JOB_ACTIVE(company.projectJob)}
+              onClick={() => {
+                const url = window.prompt(`Page that lists the projects of ${company.name}:`, company.website ?? "")
+                if (url) void inventoryProjects(company, url)
+              }}
+            >
+              Inventory from a page…
+            </DropdownMenuItem>
+            {(company.projectCandidatesFound ?? 0) > 0 && (
+              <DropdownMenuItem className="text-xs cursor-pointer" onClick={() => setProjectPickerCompany({ id: company.id, name: company.name })}>
+                Choose projects ({company.projectCandidatesFound})
+              </DropdownMenuItem>
+            )}
+          </>
+        )}
         {/* Hover submenu (same two-layer pattern as "Change role"):
             statuses set directly from the dropdown, dotted like the
             project-status menu, current one bold. */}
@@ -1625,6 +1693,44 @@ export function AdminCompaniesDataTable({ data, serviceOptions }: Props) {
                     })}
                   </DropdownMenuContent>
                 </DropdownMenu>
+              )}
+            </div>
+          )
+        },
+      },
+      {
+        // Projecten inventariseren (migratie 380), zoals de Collections-kolom
+        // bij merken: het aantal eigen projecten, of de voortgang van de
+        // taak, en "Add N" zolang er gevonden projecten op een keuze wachten.
+        id: "inventory",
+        header: "Inventory",
+        accessorFn: (row) => row.projects.filter((p) => p.isProjectOwner).length,
+        enableSorting: true,
+        sortingFn: (rowA, rowB) =>
+          (rowA.original.projectCandidatesFound ?? 0) - (rowB.original.projectCandidatesFound ?? 0)
+          || rowA.original.projects.filter((p) => p.isProjectOwner).length - rowB.original.projects.filter((p) => p.isProjectOwner).length,
+        cell: ({ row }) => {
+          const owned = row.original.projects.filter((p) => p.isProjectOwner).length
+          const j = row.original.projectJob
+          const active = PROJECT_JOB_ACTIVE(j)
+          const found = row.original.projectCandidatesFound ?? 0
+          // Tijdens het inventariseren is de lijst nog niet af.
+          const canAdd = found > 0 && !(active && j!.kind === "inventory")
+          const status = active
+            ? <span style={{ color: "#016D75" }}>{projectJobLabel(j!)}</span>
+            : j?.stage === "error"
+              ? <span style={{ color: "#c0392b" }} title={j.error ?? undefined}>{j.kind === "inventory" ? "Inventory failed" : "Import failed"}</span>
+              : owned > 0 ? <span>{owned}</span> : <span className="arco-table-secondary">—</span>
+          return (
+            <div className="inline-flex items-center gap-1.5" style={{ whiteSpace: "nowrap" }}>
+              {status}
+              {canAdd && (
+                <>
+                  <span className="text-[#a1a1a0]">·</span>
+                  <button type="button" className="hover:underline" style={{ color: "#016D75", background: "none", border: 0, padding: 0, cursor: "pointer", font: "inherit" }} onClick={(e) => { e.stopPropagation(); setProjectPickerCompany({ id: row.original.id, name: row.original.name }) }}>
+                    Add {found}
+                  </button>
+                </>
               )}
             </div>
           )
@@ -3207,6 +3313,14 @@ export function AdminCompaniesDataTable({ data, serviceOptions }: Props) {
           </div>
         )
       })()}
+
+      {projectPickerCompany && (
+        <ProjectPicker
+          company={projectPickerCompany}
+          onClose={() => setProjectPickerCompany(null)}
+          onDone={() => { setProjectPickerCompany(null); router.refresh() }}
+        />
+      )}
 
       <ContactCard email={contactParam.email} onClose={contactParam.close} />
     </div>
