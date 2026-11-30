@@ -7540,11 +7540,13 @@ body.no-scroll {
     border-bottom: 1px solid var(--arco-rule);
     position: sticky; top: 0; background: var(--background); z-index: 1;
   }
-  .account-menu-body { padding: 12px 8px 32px !important; }
+  /* Het eerste item staat even ver onder de kop als "Projecten" in het menu
+     links: de sectie zelf geeft al 14px, hier nog 4 erbij (samen 18). */
+  .account-menu-body { padding: 4px 8px 32px !important; }
 }
 @media (max-width: 480px) {
   .account-menu-head { padding: 0 16px; }
-  .account-menu-body { padding: 12px 0 32px !important; }
+  .account-menu-body { padding: 4px 0 32px !important; }
 }
 @keyframes account-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes account-panel-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
@@ -7553,10 +7555,12 @@ body.no-scroll {
 }
 
 .mobile-nav-drawer .mobile-nav-head { height: 57px; box-sizing: border-box; padding: 0 24px; }
-.mobile-nav-drawer .mobile-nav-body { padding: 20px 24px 32px; }
+/* Geen extra ruimte boven de eerste rij: die staat net zo ver onder de kop
+   als elke volgende rij onder zijn lijn. */
+.mobile-nav-drawer .mobile-nav-body { padding: 0 24px 32px; }
 @media (max-width: 480px) {
   .mobile-nav-drawer .mobile-nav-head { padding: 0 16px; }
-  .mobile-nav-drawer .mobile-nav-body { padding: 20px 16px 32px; }
+  .mobile-nav-drawer .mobile-nav-body { padding: 0 16px 32px; }
 }
 
 @media (max-width: 768px) {
