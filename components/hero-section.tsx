@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { ChevronLeft, ChevronRight, Settings2 } from "lucide-react"
-import { useTranslations } from "next-intl"
+import { useEdition, useHomeTranslations } from "@/hooks/use-edition"
 import { HeroCoversEditor } from "@/components/hero-covers-editor"
 import { SLIDE_MS } from "@/components/landing/track-settled"
 
@@ -26,9 +26,12 @@ export function HeroSection({ projects, isSuperAdmin: isSuperAdminProp = false }
   // Superadmin uit de auth-context (clientkant): de homepage rendert
   // statisch en kent de kijker niet meer op de server.
   const { profile } = useAuth()
-  const isSuperAdmin = isSuperAdminProp || (profile as { admin_role?: string | null } | null)?.admin_role === "super_admin"
+  // De covers-editor schrijft de covers van de Arco-homepage; in Arco
+  // Public komt de hero uit de projecten zelf, dus daar geen editor.
+  const edition = useEdition()
+  const isSuperAdmin = edition === "arco" && (isSuperAdminProp || (profile as { admin_role?: string | null } | null)?.admin_role === "super_admin")
   const [showEditor, setShowEditor] = useState(false)
-  const t = useTranslations("home")
+  const t = useHomeTranslations()
   const [currentIndex, setCurrentIndex] = useState(0)
   const [progress, setProgress] = useState(0)
   /** The slide fading in over the current one, or null when at rest. */

@@ -14,9 +14,11 @@ let taxonomyCache: {
   cities: string[]
   fetchedAt: number
   locale: string
+  sector: string
 } | null = null
 
 let inFlightPromise: Promise<void> | null = null
+let inFlightSector: string | null = null
 
 // Alleen de dimensie die nog gevuld wordt. Zie migratie 283: de andere
 // vier hebben nul selecties over 186 projecten en verdwijnen uit het
@@ -42,7 +44,8 @@ interface ProjectTaxonomyState {
   refresh: () => Promise<void>
 }
 
-export function useProjectTaxonomy(): ProjectTaxonomyState {
+/** `sector`: wonen (standaard) of Arco Public — welke projecttypes het filter kent. */
+export function useProjectTaxonomy(sector: "residential" | "public" = "residential"): ProjectTaxonomyState {
   const locale = useLocale()
   const [categories, setCategories] = useState<CategoryRow[]>([])
   const [taxonomyOptions, setTaxonomyOptions] = useState<TaxonomyMap>({})
@@ -64,12 +67,12 @@ export function useProjectTaxonomy(): ProjectTaxonomyState {
 
     try {
       const now = Date.now()
-      if (!force && taxonomyCache && taxonomyCache.locale === locale && now - taxonomyCache.fetchedAt < CACHE_TTL_MS) {
+      if (!force && taxonomyCache && taxonomyCache.locale === locale && taxonomyCache.sector === sector && now - taxonomyCache.fetchedAt < CACHE_TTL_MS) {
         applyCache(taxonomyCache)
         return
       }
 
-      if (!force && inFlightPromise) {
+      if (!force && inFlightPromise && inFlightSector === sector) {
         await inFlightPromise
         applyCache(taxonomyCache)
         return
@@ -85,8 +88,9 @@ export function useProjectTaxonomy(): ProjectTaxonomyState {
               "id,name,name_nl,slug,parent_id,sort_order,category_type,project_category_attributes(is_listable)",
             )
             .eq("is_active", true)
-            // Alleen wonen: public types (Hotel, Kantoor; migratie 383) horen bij arco public.
-            .in("sector" as never, ["residential", "both"])
+            // De types van de sector: wonen (Villa, …) of public (Hotel,
+            // Kantoor; migratie 383). "both" hoort bij allebei.
+            .in("sector" as never, [sector, "both"])
             .order("sort_order", { ascending: true, nullsFirst: false })
             .order("name", { ascending: true }),
           supabase
@@ -138,6 +142,7 @@ export function useProjectTaxonomy(): ProjectTaxonomyState {
           cities: nextCities,
           fetchedAt: Date.now(),
           locale,
+          sector,
         }
 
         applyCache(taxonomyCache)
@@ -145,6 +150,7 @@ export function useProjectTaxonomy(): ProjectTaxonomyState {
 
       const promise = run()
       inFlightPromise = promise
+      inFlightSector = sector
       await promise
       inFlightPromise = null
     } catch (err) {
@@ -153,7 +159,7 @@ export function useProjectTaxonomy(): ProjectTaxonomyState {
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [sector])
 
   useEffect(() => {
     void loadTaxonomy()

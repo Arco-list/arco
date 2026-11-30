@@ -268,6 +268,20 @@ function ProjectCard({
 
   const { src, alt } = resolveImage()
 
+  // Wisselen van foto schuift: bij "volgende" komt de nieuwe foto van rechts
+  // en gaat de oude naar links, bij "vorige" andersom. `slide` houdt de
+  // vertrekkende foto vast tot zijn animatie klaar is.
+  const [slide, setSlide] = useState<{ from: string; dir: "prev" | "next"; key: number } | null>(null)
+  // De binnenkomende foto houdt zijn schuifklasse ook na afloop: de klasse
+  // weghalen zou de gewone infade opnieuw starten (een flits).
+  const [enter, setEnter] = useState<{ dir: "prev" | "next"; key: number } | null>(null)
+  const go = (dir: "prev" | "next") => {
+    const key = Date.now()
+    setSlide({ from: src, dir, key })
+    setEnter({ dir, key })
+    onNavigate(dir, photos.length)
+  }
+
   // Prefer the category slug for translation (slugs are stable), falling
   // back to the English name, then to the filter-context label map. When the
   // project hasn't been assigned a category row (primary_category is null),
@@ -295,7 +309,10 @@ function ProjectCard({
   const countryLabel = countryCode !== "NL"
     ? (() => { try { return new Intl.DisplayNames([locale], { type: "region" }).of(countryCode) ?? null } catch { return null } })()
     : null
-  const placeLabel = [project.location && cityLabel(project.location, locale), countryLabel].filter(Boolean).join(", ")
+  // Arco Public: de naam van de plek vóór de plaats ("Hotel · Hotel Casa,
+  // Amsterdam"), migratie 390.
+  const venueName = (project as { venue_name?: string | null }).venue_name ?? null
+  const placeLabel = [venueName, project.location && cityLabel(project.location, locale), countryLabel].filter(Boolean).join(", ")
   const subtitleParts = [projectTypeLabel, placeLabel].filter(Boolean)
   const cardSubtitle = subtitleParts.join(" · ")
 
@@ -317,7 +334,7 @@ function ProjectCard({
             const dx = end.clientX - start.x, dy = end.clientY - start.y
             if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return
             swiped.current = true
-            onNavigate(dx < 0 ? "next" : "prev", photos.length)
+            go(dx < 0 ? "next" : "prev")
           }}
           onClickCapture={(e) => { if (swiped.current) { e.preventDefault(); e.stopPropagation(); swiped.current = false } }}
         >
@@ -336,13 +353,31 @@ function ProjectCard({
               triggers another shift cycle. The src change is enough to
               make React swap the underlying URL.
             */}
+            {slide && (
+              // De vertrekkende foto, tot hij uit beeld geschoven is.
+              <img
+                key={`out-${slide.key}`}
+                src={slide.from}
+                alt=""
+                aria-hidden="true"
+                width={600}
+                height={450}
+                className={`card-slide card-slide-out-${slide.dir}`}
+                onAnimationEnd={() => setSlide(null)}
+              />
+            )}
             <img
+              // Tijdens het schuiven een eigen key, zodat de animatie bij
+              // elke wissel opnieuw start; de laag is absoluut gepositioneerd,
+              // dus dit verschuift niets in de pagina.
+              key={enter ? `in-${enter.key}` : "still"}
               src={src}
               alt={alt}
               width={600}
               height={450}
               loading="lazy"
               decoding="async"
+              className={enter ? `card-slide card-slide-in-${enter.dir}` : undefined}
             />
           </div>
 
@@ -354,7 +389,7 @@ function ProjectCard({
                 onClick={(e) => {
                   e.preventDefault()
                   e.stopPropagation()
-                  onNavigate("prev", photos.length)
+                  go("prev")
                 }}
                 aria-label="Previous image"
               >
@@ -365,7 +400,7 @@ function ProjectCard({
                 onClick={(e) => {
                   e.preventDefault()
                   e.stopPropagation()
-                  onNavigate("next", photos.length)
+                  go("next")
                 }}
                 aria-label="Next image"
               >

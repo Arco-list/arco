@@ -1,3 +1,4 @@
+import { isLiveCountryName } from "@/lib/countries"
 import type { Metadata } from "next"
 import { notFound, permanentRedirect } from "next/navigation"
 import { getTranslations, setRequestLocale } from "next-intl/server"
@@ -108,9 +109,15 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
       : null
   const pageTitle = titleSuffix ? `${professional.name} — ${titleSuffix}` : professional.name
 
+  // Een bureau uit een land dat nog niet live is: niet in Google tot we het
+  // gemaild hebben (lib/countries.ts). De deeplink blijft werken.
+  const { data: countryRow } = await supabase.from("companies").select("country").eq("slug", slug).maybeSingle()
+  const hiddenFromSearch = !isLiveCountryName((countryRow as { country?: string | null } | null)?.country)
+
   return {
     title: { absolute: pageTitle },
     description,
+    ...(hiddenFromSearch ? { robots: { index: false, follow: false } } : {}),
     alternates: {
       canonical,
       languages: { ...languages, "x-default": xDefault },

@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import { Check, ExternalLink, X } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Check, ChevronDown, ExternalLink, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { chooseProjectCandidates, listProjectCandidates, type ProjectCandidate } from "./project-inventory-actions"
@@ -26,12 +26,83 @@ const countryName = (code: string) => {
   try { return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code } catch { return code }
 }
 
+type FilterOption = { value: string; label: string; count: number }
+
+/**
+ * Een pil met een uitklaplijst, zoals de filterbalk op de discoverpagina's
+ * (filter-pill / filter-dropdown): meerdere keuzes, niets gekozen = alles.
+ */
+function FilterPill({ label, options, selected, onToggle, open, onOpenChange }: {
+  label: string
+  options: FilterOption[]
+  selected: Set<string>
+  onToggle: (value: string) => void
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onOpenChange(false) }
+    document.addEventListener("mousedown", onDown)
+    return () => document.removeEventListener("mousedown", onDown)
+  }, [open, onOpenChange])
+  return (
+    <div ref={ref} className="filter-pill-group" style={{ position: "relative" }}>
+      <button
+        type="button"
+        className="filter-pill"
+        data-active={selected.size > 0}
+        data-open={open}
+        aria-expanded={open}
+        onClick={() => onOpenChange(!open)}
+        style={{ fontSize: 13 }}
+      >
+        {label}
+        {selected.size > 0 && <span className="filter-pill-badge">{selected.size}</span>}
+        <ChevronDown size={14} className="filter-pill-chevron" />
+      </button>
+      <div className="filter-dropdown" data-open={open} role="listbox" aria-multiselectable="true">
+        {options.map((o) => {
+          const checked = selected.has(o.value)
+          return (
+            <div
+              key={o.value}
+              role="option"
+              aria-selected={checked}
+              tabIndex={0}
+              className="filter-dropdown-option"
+              data-checked={checked}
+              onClick={() => onToggle(o.value)}
+              onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); onToggle(o.value) } }}
+            >
+              <div className="filter-dropdown-option-left">
+                <div className="filter-checkbox">{checked && <Check size={11} strokeWidth={3} />}</div>
+                <span className="filter-dropdown-label">{o.label}</span>
+              </div>
+              <span style={{ fontSize: 12, color: "#a1a1a0", marginLeft: "auto", paddingLeft: 16, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{o.count}</span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+type Status = "new" | "added" | "failed"
+const statusOf = (c: ProjectCandidate): Status => (c.status === "found" ? "new" : c.status === "failed" ? "failed" : "added")
+const STATUS_LABEL: Record<Status, string> = { new: "New", added: "Added", failed: "Failed" }
+/** Land als sleutel; zonder land "unknown". */
+const placeOf = (c: ProjectCandidate) => c.country ?? "unknown"
+
 export function ProjectPicker({ company, onClose, onDone }: { company: { id: string; name: string }; onClose: () => void; onDone: () => void }) {
   const [candidates, setCandidates] = useState<ProjectCandidate[] | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [view, setView] = useState<"new" | "added" | "failed" | null>(null)
-  const [kindView, setKindView] = useState<string | null>(null)
-  const [abroadOnly, setAbroadOnly] = useState(false)
+  // De drie filters: niets gekozen = alles.
+  const [statuses, setStatuses] = useState<Set<string>>(new Set())
+  const [kindsSel, setKindsSel] = useState<Set<string>>(new Set())
+  const [places, setPlaces] = useState<Set<string>>(new Set())
+  const [openFilter, setOpenFilter] = useState<"status" | "type" | "location" | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -41,7 +112,8 @@ export function ProjectPicker({ company, onClose, onDone }: { company: { id: str
       setCandidates(res.candidates)
       // Woningen vooraf aangevinkt, ook in het buitenland: die staan gewoon in
       // de woonfeed (migratie 385). Zonder soort (oude inventarisatie) ook.
-      setSelected(new Set(res.candidates.filter((c) => c.status === "found" && (c.kind ?? "residential") === "residential").map((c) => c.id)))
+      // Renders niet: Arco toont gerealiseerd werk.
+      setSelected(new Set(res.candidates.filter((c) => c.status === "found" && (c.kind ?? "residential") === "residential" && c.imagery !== "render").map((c) => c.id)))
     })
     return () => { alive = false }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -56,15 +128,29 @@ export function ProjectPicker({ company, onClose, onDone }: { company: { id: str
   const all = candidates ?? []
   const fresh = useMemo(() => all.filter((c) => c.status === "found"), [all])
   const failed = useMemo(() => all.filter((c) => c.status === "failed"), [all])
-  const added = all.filter((c) => c.status === "imported" || c.status === "chosen").length
   const selectable = [...fresh, ...failed]
-  const abroadCount = all.filter((c) => c.abroad).length
-  const shown = all.filter((c) => (kindView === null || kindOf(c) === kindView) && (!abroadOnly || c.abroad) && (view === null
-    || (view === "new" && c.status === "found")
-    || (view === "failed" && c.status === "failed")
-    || (view === "added" && (c.status === "imported" || c.status === "chosen"))))
-  // Soorten met hun aantal, in vaste volgorde; alleen tonen als er meer dan één is.
-  const kinds = KIND_ORDER.map((k) => ({ k, n: all.filter((c) => kindOf(c) === k).length })).filter((x) => x.n > 0)
+  const shown = all.filter((c) =>
+    (statuses.size === 0 || statuses.has(statusOf(c)))
+    && (kindsSel.size === 0 || kindsSel.has(kindOf(c)))
+    && (places.size === 0 || places.has(placeOf(c))))
+  const onlyAdded = statuses.size === 1 && statuses.has("added")
+
+  // Opties met hun aantal (over alle gevonden projecten); lege vallen weg.
+  const statusOptions: FilterOption[] = (["new", "added", "failed"] as Status[])
+    .map((st) => ({ value: st, label: STATUS_LABEL[st], count: all.filter((c) => statusOf(c) === st).length }))
+    .filter((o) => o.count > 0)
+  const typeOptions: FilterOption[] = KIND_ORDER
+    .map((k) => ({ value: k, label: KIND_LABEL[k], count: all.filter((c) => kindOf(c) === k).length }))
+    .filter((o) => o.count > 0)
+  // Landen: het land van het bedrijf eerst (de meeste projecten), dan op
+  // aantal; onbekend achteraan.
+  const placeCounts = new Map<string, number>()
+  for (const c of all) placeCounts.set(placeOf(c), (placeCounts.get(placeOf(c)) ?? 0) + 1)
+  const locationOptions: FilterOption[] = Array.from(placeCounts.entries())
+    .sort(([a, na], [b, nb]) => (a === "unknown" ? 1 : b === "unknown" ? -1 : nb - na))
+    .map(([code, n]) => ({ value: code, label: code === "unknown" ? "Unknown" : countryName(code), count: n }))
+  const toggleIn = (set: (fn: (prev: Set<string>) => Set<string>) => void) => (value: string) =>
+    set((prev) => { const next = new Set(prev); if (next.has(value)) next.delete(value); else next.add(value); return next })
   const toggle = (id: string) => setSelected((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next })
 
   // Meteen dicht: de import loopt op de achtergrond.
@@ -108,41 +194,25 @@ export function ProjectPicker({ company, onClose, onDone }: { company: { id: str
                 <span className="text-xs text-[#6b6b68]">Loading…</span>
               ) : (
                 <>
-                  <button type="button" className="filter-pill" data-active={view === "new" ? "true" : undefined} onClick={() => setView(view === "new" ? null : "new")} style={{ fontSize: 13 }} disabled={fresh.length === 0}>
-                    {fresh.length} new
-                  </button>
-                  {added > 0 && (
-                    <button type="button" className="filter-pill" data-active={view === "added" ? "true" : undefined} onClick={() => setView(view === "added" ? null : "added")} style={{ fontSize: 13 }}>
-                      {added} added
-                    </button>
-                  )}
-                  {failed.length > 0 && (
-                    <button type="button" className="filter-pill" data-active={view === "failed" ? "true" : undefined} onClick={() => setView(view === "failed" ? null : "failed")} style={{ fontSize: 13 }}>
-                      {failed.length} failed
-                    </button>
-                  )}
-                  {kinds.length > 1 && (
-                    <>
-                      <span aria-hidden style={{ width: 1, alignSelf: "stretch", background: "#e5e5e3", margin: "0 4px" }} />
-                      {kinds.map(({ k, n }) => (
-                        <button key={k} type="button" className="filter-pill" data-active={kindView === k ? "true" : undefined} onClick={() => setKindView(kindView === k ? null : k)} style={{ fontSize: 13 }}>
-                          {n} {KIND_LABEL[k].toLowerCase()}
-                        </button>
-                      ))}
-                    </>
-                  )}
-                  {abroadCount > 0 && (
-                    <button type="button" className="filter-pill" data-active={abroadOnly ? "true" : undefined} onClick={() => setAbroadOnly(!abroadOnly)} style={{ fontSize: 13 }}>
-                      {abroadCount} abroad
+                  <FilterPill label="Status" options={statusOptions} selected={statuses} onToggle={toggleIn(setStatuses)}
+                    open={openFilter === "status"} onOpenChange={(o) => setOpenFilter(o ? "status" : null)} />
+                  <FilterPill label="Type" options={typeOptions} selected={kindsSel} onToggle={toggleIn(setKindsSel)}
+                    open={openFilter === "type"} onOpenChange={(o) => setOpenFilter(o ? "type" : null)} />
+                  <FilterPill label="Location" options={locationOptions} selected={places} onToggle={toggleIn(setPlaces)}
+                    open={openFilter === "location"} onOpenChange={(o) => setOpenFilter(o ? "location" : null)} />
+                  {(statuses.size + kindsSel.size + places.size) > 0 && (
+                    <button type="button" className="text-[13px] text-[#6b6b68] hover:underline" style={{ alignSelf: "center", marginLeft: 4 }}
+                      onClick={() => { setStatuses(new Set()); setKindsSel(new Set()); setPlaces(new Set()) }}>
+                      Clear
                     </button>
                   )}
                 </>
               )}
             </div>
-            {selectable.length > 0 && view !== "added" && (
+            {selectable.length > 0 && !onlyAdded && (
               <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                <button type="button" className="text-[13px] text-[#016D75] hover:underline" onClick={() => setSelected(new Set(shown.filter((c) => c.status === "found" || c.status === "failed").map((c) => c.id)))}>Select all</button>
-                <button type="button" className="text-[13px] text-[#6b6b68] hover:underline" onClick={() => { const off = new Set(shown.map((c) => c.id)); setSelected((prev) => new Set([...prev].filter((id) => !off.has(id)))) }}>None</button>
+                <button type="button" className="text-[13px] text-[#016D75] hover:underline" onClick={() => setSelected(new Set(shown.filter((c) => (c.status === "found" || c.status === "failed") && c.imagery !== "render").map((c) => c.id)))}>Select all</button>
+                <button type="button" className="text-[13px] text-[#6b6b68] hover:underline" onClick={() => setSelected(new Set())}>None</button>
               </div>
             )}
           </div>
@@ -155,7 +225,10 @@ export function ProjectPicker({ company, onClose, onDone }: { company: { id: str
             <div className="picker-grid">
               {shown.map((c) => {
                 const isAdded = c.status === "imported" || c.status === "chosen"
-                const checked = isAdded || selected.has(c.id)
+                // Renders zijn niet te importeren: Arco toont gebouwd werk.
+                const isRender = !isAdded && c.imagery === "render"
+                const locked = isAdded || isRender
+                const checked = isAdded || (!isRender && selected.has(c.id))
                 const badge = c.status === "imported" ? "Added" : c.status === "chosen" ? "Importing…" : c.status === "failed" ? "Failed" : null
                 let path = c.url
                 try { path = decodeURIComponent(new URL(c.url).pathname) } catch { /* zoals het is */ }
@@ -166,27 +239,48 @@ export function ProjectPicker({ company, onClose, onDone }: { company: { id: str
                     key={c.id}
                     role="checkbox"
                     aria-checked={checked}
-                    aria-disabled={isAdded}
-                    tabIndex={isAdded ? -1 : 0}
-                    onClick={() => { if (!isAdded) toggle(c.id) }}
-                    onKeyDown={(e) => { if (!isAdded && (e.key === " " || e.key === "Enter")) { e.preventDefault(); toggle(c.id) } }}
+                    aria-disabled={locked}
+                    tabIndex={locked ? -1 : 0}
+                    onClick={() => { if (!locked) toggle(c.id) }}
+                    onKeyDown={(e) => { if (!locked && (e.key === " " || e.key === "Enter")) { e.preventDefault(); toggle(c.id) } }}
                     title={c.error ? `${c.title} — ${c.error}` : undefined}
-                    style={{ display: "flex", flexDirection: "column", justifyContent: "flex-start", alignSelf: "start", textAlign: "left", cursor: isAdded ? "default" : "pointer" }}
+                    style={{ display: "flex", flexDirection: "column", justifyContent: "flex-start", alignSelf: "start", textAlign: "left", cursor: locked ? "default" : "pointer" }}
                   >
-                    <div style={{ opacity: isAdded ? 0.5 : 1 }}>
-                    <div style={{ position: "relative", width: "100%", aspectRatio: "4 / 3", background: "#f5f5f4", borderRadius: 4, overflow: "hidden", outline: checked && !isAdded ? "2px solid #1c1c1a" : "1px solid #ececea", outlineOffset: -1 }}>
+                    <div style={{ opacity: locked ? 0.5 : 1 }}>
+                    <div style={{ position: "relative", width: "100%", aspectRatio: "4 / 3", background: "#f5f5f4", borderRadius: 4, overflow: "hidden", outline: checked && !locked ? "2px solid #1c1c1a" : "1px solid #ececea", outlineOffset: -1 }}>
                       {c.imageUrl && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={c.imageUrl} alt={c.title} loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                       )}
-                      <span style={{ position: "absolute", top: 8, left: 8, width: 20, height: 20, borderRadius: 4, display: "flex", alignItems: "center", justifyContent: "center", background: checked ? "#1c1c1a" : "rgba(255,255,255,.92)", border: checked ? "none" : "1px solid #c4c4c2" }}>
+                      {!isRender && <span style={{ position: "absolute", top: 8, left: 8, width: 20, height: 20, borderRadius: 4, display: "flex", alignItems: "center", justifyContent: "center", background: checked ? "#1c1c1a" : "rgba(255,255,255,.92)", border: checked ? "none" : "1px solid #c4c4c2" }}>
                         {checked && <Check size={13} color="#fff" strokeWidth={2.5} />}
-                      </span>
-                      {badge && <span className="text-[10px]" style={{ position: "absolute", bottom: 8, left: 8, background: "#fff", padding: "2px 6px", borderRadius: 3, color: c.status === "failed" ? "#c0392b" : undefined }}>{badge}</span>}
+                      </span>}
+                      {/* Linksonder: de status (Added, Failed) en "Render" — dat
+                          laatste in de stijl van het Eigenaar-label op de
+                          projectkaarten (company-edit). */}
+                      {(badge || c.imagery === "render") && (
+                        <div style={{ position: "absolute", bottom: 8, left: 8, display: "flex", gap: 6, alignItems: "center" }}>
+                          {badge && <span className="text-[10px]" style={{ background: "#fff", padding: "2px 6px", borderRadius: 3, color: c.status === "failed" ? "#c0392b" : undefined }}>{badge}</span>}
+                          {c.imagery === "render" && (
+                            <span
+                              title="This looks like a render, not a photo of a built project — renders can't be imported"
+                              style={{
+                                display: "inline-flex", alignItems: "center",
+                                fontSize: 11, fontWeight: 500, color: "#fff",
+                                background: "rgba(0,0,0,.45)", borderRadius: 100,
+                                padding: "4px 10px", letterSpacing: ".02em",
+                                backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)",
+                              }}
+                            >
+                              Render
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, minWidth: 0 }}>
-                      <span className="text-[13px]" style={{ fontWeight: 500, color: "#1c1c1a", opacity: isAdded ? 0.5 : 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.title}</span>
+                      <span className="text-[13px]" style={{ fontWeight: 500, color: "#1c1c1a", opacity: locked ? 0.5 : 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.title}</span>
                       <a
                         href={c.url}
                         target="_blank"
@@ -201,7 +295,7 @@ export function ProjectPicker({ company, onClose, onDone }: { company: { id: str
                         <ExternalLink size={13} />
                       </a>
                     </div>
-                    <div className="text-[12px] text-[#a1a1a0]" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", opacity: isAdded ? 0.5 : 1 }}>
+                    <div className="text-[12px] text-[#a1a1a0]" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", opacity: locked ? 0.5 : 1 }}>
                       {[c.kind ? KIND_LABEL[c.kind] : null, c.abroad && c.country ? `${c.location ? `${c.location}, ` : ""}${countryName(c.country)}` : c.location].filter(Boolean).join(" · ") || path}
                     </div>
                   </div>

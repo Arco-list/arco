@@ -10,6 +10,8 @@ import { ProjectHero } from "@/components/project/project-hero"
 import { focusFromRow } from "@/lib/images/focus"
 import { ProjectHeader } from "@/components/project/project-header"
 import { SpecificationsBar } from "@/components/project/specifications-bar"
+import { fetchHiddenProjectIds, isHiddenProject } from "@/lib/seo/live-countries"
+import { venueLabel } from "@/lib/sector"
 import { PhotoTour } from "@/components/project/photo-tour"
 import { getPhotoBrandTags } from "@/lib/projects/photo-brand-tags"
 import { pickHeroPhoto } from "@/lib/projects/hero-photo"
@@ -24,7 +26,7 @@ import { isProjectRow } from "@/lib/supabase/type-guards"
 import { getSiteUrl } from "@/lib/utils"
 import { projectDetailTitle, projectDetailDescription } from "@/lib/seo/copy"
 import { spaceLabelSingular, typeLabelSingular } from "@/lib/type-labels"
-import { SPACES, SPACE_SLUGS } from "@/lib/spaces"
+import { spaceOrderFor } from "@/lib/spaces"
 import { locales, defaultLocale } from "@/i18n/config"
 import { resolveHub, getHubProjects, getHubs, hubCopy, CITY_DENYLIST } from "@/lib/project-hubs"
 import { fetchDiscoverProjects } from "@/lib/projects/queries"
@@ -82,7 +84,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     ? { data: null }
     : await supabase
         .from("projects")
-        .select("id, title, description, translations, seo_title, seo_description, slug, building_type, address_city")
+        .select("id, title, description, translations, seo_title, seo_description, slug, building_type, address_city, country_code")
         .eq("slug", finalSlug)
         .maybeSingle()
 
@@ -118,6 +120,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       description: t("not_found_description")
     }
   }
+
+  // Buitenlands, of van een buitenlands bureau: niet in Google tot het land
+  // live is (lib/seo/live-countries.ts). De deeplink blijft werken.
+  const hiddenFromSearch = await isHiddenProject(supabase, project.id, (project as { country_code?: string | null }).country_code)
 
   const metaLocale = resolvedParams.locale ?? "en"
   const localizedMetaTitle = getProjectTranslation(project, "title", metaLocale) || project.title
@@ -179,6 +185,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title: { absolute: title },
     description,
+    ...(hiddenFromSearch ? { robots: { index: false, follow: false } } : {}),
     alternates: {
       canonical,
       ...(languages
@@ -392,7 +399,9 @@ export default async function ProjectDetailPage({ params, searchParams }: PagePr
   }
 
   // Enrich photos with space slug and collect unique spaces
-  const spaceOrderMap = new Map(SPACE_SLUGS.map((slug, idx) => [slug, idx]))
+  // Volgorde per sector: public heeft zijn eigen ruimtes (lobby, restaurant, …).
+  const spaceOrder = spaceOrderFor((project as { sector?: string | null }).sector)
+  const spaceOrderMap = new Map(spaceOrder.map((slug, idx) => [slug, idx]))
   const enrichedPhotos = photos
     .map(p => ({
       ...p,
@@ -407,8 +416,13 @@ export default async function ProjectDetailPage({ params, searchParams }: PagePr
   const spaceSet = new Set(
     enrichedPhotos.map(p => p.space).filter((s): s is string => Boolean(s))
   )
-  // Order by SPACES constant (matches spaces table sort_order)
-  const uniqueSpaces = SPACES.filter(s => spaceSet.has(s.slug)).map(s => s.slug)
+  // In de volgorde van de sector; een ruimte buiten die lijst achteraan
+  // (vóór "other"), zodat geen enkele getagde foto zonder pil blijft.
+  const uniqueSpaces = [
+    ...spaceOrder.filter((slug) => slug !== "other" && spaceSet.has(slug)),
+    ...Array.from(spaceSet).filter((slug) => slug !== "other" && !spaceOrder.includes(slug)),
+    ...(spaceSet.has("other") ? ["other"] : []),
+  ]
   // When there are tagged spaces, assign untagged photos to "other" so they group under the Other pill
   const hasUntagged = enrichedPhotos.some(p => !p.space)
   if (uniqueSpaces.length > 0 && hasUntagged) {
@@ -716,7 +730,11 @@ export default async function ProjectDetailPage({ params, searchParams }: PagePr
     if (similarBuildingType) q = q.eq("project_type_category_id", similarBuildingType)
     if (similarCountry) q = q.eq("address_country", similarCountry)
     const { data } = await q
-    similarProjects = (data ?? []) as typeof similarProjects
+    // Projecten van bureaus uit landen die niet live zijn staan niet in deze
+    // rij (lib/seo/live-countries.ts): dit is een link vanaf een pagina die
+    // Google wel leest. Admins zien ze wel.
+    const hiddenIds = isAdmin ? new Set<string>() : await fetchHiddenProjectIds(supabase)
+    similarProjects = ((data ?? []) as typeof similarProjects).filter((p) => !hiddenIds.has(p.id))
     // Same-city projects first: more relevant to the visitor and gives
     // internal links local anchor context ("also in Bussum") that the
     // hub-page structure builds on.
@@ -975,6 +993,13 @@ export default async function ProjectDetailPage({ params, searchParams }: PagePr
             scopeLabel={partialScopeLabel}
             style={resolvedStyle}
             photographer={photographerCredit}
+            venue={(project as { sector?: string | null }).sector === "public" && (project as { venue_name?: string | null }).venue_name
+              ? {
+                  label: venueLabel(resolvedType, locale),
+                  name: (project as { venue_name?: string | null }).venue_name as string,
+                  website: (project as { venue_website?: string | null }).venue_website ?? null,
+                }
+              : null}
           />
         </div>
 

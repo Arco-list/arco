@@ -21,24 +21,40 @@ interface SpecificationsBarProps {
   scopeLabel?: string | null
   style: string | null
   photographer?: PhotographerCredit | null
+  /** Arco Public: de plek (hotel, restaurant, …) met het label van het type
+   *  en zo mogelijk een link naar hun website (migratie 390). */
+  venue?: { label: string; name: string; website: string | null } | null
 }
 
-export async function SpecificationsBar({ location, year, type, scope, scopeLabel, style, photographer }: SpecificationsBarProps) {
+export async function SpecificationsBar({ location, year, type, scope, scopeLabel, style, photographer, venue }: SpecificationsBarProps) {
   const t = await getTranslations("project_detail")
   const locale = await getLocale()
 
   const photographerNode = photographer
     ? (photographer.isLive && photographer.slug
       ? (
-        <Link href={`/photographers/${photographer.slug}`} className="spec-link">
-          {photographer.name}
-          <span aria-hidden="true" style={{ marginLeft: 4 }}>→</span>
+        <Link href={`/photographers/${photographer.slug}`} className="text-link-plain">
+          {photographer.name} →
         </Link>
       )
       : photographer.name)
     : null
 
+  const venueNode = venue
+    ? (venue.website
+      ? (
+        // Zoals website en adres in de detailsbalk van een bedrijf
+        // (components/professional/spec-website): grijs, pijl, geen onderstreping.
+        <a href={venue.website} target="_blank" rel="noopener noreferrer" className="text-link-plain">
+          {venue.name} →
+        </a>
+      )
+      : venue.name)
+    : null
+
   const specs = [
+    // De plek eerst: bij een hotel is de naam van het hotel het eerste wat je zoekt.
+    ...(venue ? [{ label: venue.label, value: venueNode }] : []),
     { label: t("location"), value: location },
     { label: t("year"), value: year },
     { label: t("type"), value: type },

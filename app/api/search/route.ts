@@ -1,3 +1,6 @@
+import { isAdminUser } from "@/lib/auth-utils"
+import { isLiveCountryName } from "@/lib/countries"
+import { fetchHiddenProjectIds } from "@/lib/seo/live-countries"
 import { NextRequest, NextResponse } from "next/server"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
 import { getProjectTranslation } from "@/lib/project-translations"
@@ -20,7 +23,16 @@ export async function GET(request: NextRequest) {
   // "hedendaags" in their DESCRIPTION — Postgres returns an arbitrary
   // subset when nothing orders the match.
   const projectFields = "id, title, translations, slug, location, primary_photo_url, primary_category, description, building_type, project_type"
-  const profFields = "company_id_full, company_name, company_slug, company_logo, company_city, company_state_region, primary_service_name, primary_service_name_nl, primary_specialty_slug, company_status"
+  const profFields = "company_id_full, company_name, company_slug, company_logo, company_city, company_state_region, company_country, primary_service_name, primary_service_name_nl, primary_specialty_slug, company_status"
+  // Admins zien alles; bezoekers alleen landen die live zijn
+  // (lib/countries.ts, lib/seo/live-countries.ts).
+  const { data: { user } } = await supabase.auth.getUser()
+  let viewerIsAdmin = false
+  if (user) {
+    const { data: profile } = await supabase.from("profiles").select("user_types, admin_role").eq("id", user.id).maybeSingle()
+    viewerIsAdmin = isAdminUser(profile?.user_types, profile?.admin_role)
+  }
+  const hiddenProjectIds = viewerIsAdmin ? new Set<string>() : await fetchHiddenProjectIds(supabase)
   const [projectTitleResult, projectBroadResult, profNameResult, profBroadResult] = await Promise.all([
     supabase
       .from("project_search_documents")
@@ -51,6 +63,7 @@ export async function GET(request: NextRequest) {
   const seenProjects = new Set<string>()
   const projectRows = [...(projectTitleResult.data ?? []), ...(projectBroadResult.data ?? [])]
     .filter((p: any) => {
+      if (hiddenProjectIds.has(p.id)) return false
       if (seenProjects.has(p.id)) return false
       seenProjects.add(p.id)
       return true
@@ -61,6 +74,7 @@ export async function GET(request: NextRequest) {
   const seenCompanies = new Set<string>()
   const professionals = [...(profNameResult.data ?? []), ...(profBroadResult.data ?? [])]
     .filter((p: any) => {
+      if (!viewerIsAdmin && !isLiveCountryName(p.company_country)) return false
       if (seenCompanies.has(p.company_id_full)) return false
       seenCompanies.add(p.company_id_full)
       return true

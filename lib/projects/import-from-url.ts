@@ -56,6 +56,10 @@ interface ExtractedProject {
    *  gekozen uit de ruimtes van het bedrijf. Alleen gevuld wanneer de
    *  import met een SpaceBrief draaide. */
   primary_space?: string | null
+  /** De fotograaf die de pagina noemt ("Fotografie: …"); null als er geen staat. */
+  photographer?: { name: string; website: string | null } | null
+  /** Public: de naam van de plek zelf (het hotel, restaurant; migratie 390). */
+  venue_name?: string | null
 }
 
 /** Wat de extractie weet wanneer de importeur ruimteprojecten publiceert
@@ -803,7 +807,26 @@ SPACE PROJECT. This page is imported by a company that designs or builds one spe
 - scope and building_type: return null for both; a space project has neither.`
 }
 
-async function extractWithClaude(pageText: string, pageUrl: string, imageUrls: string[] = [], spaceBrief: SpaceBrief | null = null, sectorHint: ProjectSector | null = null): Promise<ExtractedProject> {
+/**
+ * Regels die een fotograaf noemen, uit de HELE pagina: de vermelding staat
+ * vaak onderaan, voorbij het stuk tekst dat de extractie krijgt.
+ */
+function creditLinesOf(text: string): string[] {
+  const lines = text.split(/\n+/).map((l) => l.replace(/[*_#>|]+/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean)
+  // Een losse label-regel met de naam eronder, zoals in een specificatielijst
+  // ("Photography" / "Tim van de Velde").
+  const LABEL = /^(photography|photographer|photos?|images?|fotografie|fotograaf|foto'?s|beeld|beelden)\s*:?$/i
+  const INLINE = /(fotograf(ie|e)\b|foto'?s?\s*(door|by|:)|beeld\s*(door|:)|photo(graphy|graph|s)?\s*(by|credit|:)|images?\s*(by|:)|©|\(c\)\s*\w)/i
+  const out: string[] = []
+  for (let i = 0; i < lines.length && out.length < 10; i++) {
+    const line = lines[i]
+    if (LABEL.test(line) && lines[i + 1] && lines[i + 1].length <= 80) { out.push(`${line.replace(/:$/, "")}: ${lines[i + 1]}`); i++; continue }
+    if (line.length >= 4 && line.length <= 240 && INLINE.test(line)) out.push(line)
+  }
+  return out
+}
+
+async function extractWithClaude(pageText: string, pageUrl: string, imageUrls: string[] = [], spaceBrief: SpaceBrief | null = null, sectorHint: ProjectSector | null = null, creditLines: string[] = []): Promise<ExtractedProject> {
   const client = new Anthropic()
 
   // Visual grounding: portfolio pages are often image-heavy and text-thin,
@@ -836,13 +859,15 @@ Fields:
 - location (string | null): City and/or country, e.g. "Amsterdam, Netherlands". Return null if not found.
 - sector (string): "residential" for homes and their gardens (houses, villas, apartments, holiday homes, private interiors), "public" for everything people visit or work in: hotels, restaurants, bars, shops, showrooms, offices, wellness and sports venues, cultural and public buildings.${sectorHint ? ` This project is known to be "${sectorHint}".` : ""}
 - building_type (string | null): The project type. For a residential project MUST be one of: "villa", "apartment", "townhouse", "bungalow", "chalet", "farm", "extension" (use "farm" for farmhouses and farm conversions). For a public project MUST be one of: ${PUBLIC_TYPES.map((t) => `"${t.slug}" (${t.covers})`).join(", ")} — classified by what the place IS now, not by the building it sits in. Return null if none of these fit.
+- photographer (object | null): the photographer credited for the photos of this project, as { "name": string, "website": string | null } — e.g. "Fotografie: Ewout Huibers" gives { "name": "Ewout Huibers", "website": null }; use the link next to the credit as website when there is one. Only a photographer: never the architect, designer, studio or builder of the project, and not a generic copyright line of the site owner. null when no photographer is credited.
+- venue_name (string | null): ONLY for a public project: the name of the place itself as visitors know it — the hotel, restaurant, bar, shop, office or institution (e.g. "Hotel Casa", "Restaurant De Kas", "Rijksmuseum"), without words describing the work like "renovation" or "interior". null for residential projects, or when the page does not name the place.
 - style (string | null): The design style. MUST be one of: "modern", "minimalist", "contemporary", "scandinavian", "industrial", "mid-century-modern", "traditional", "transitional", "eclectic", "farmhouse", "coastal", "mediterranean", "bohemian", "rustic", "urban-modern". Return null if unclear.${spaceBrief ? spaceProjectInstructions(spaceBrief) : ""}`,
     messages: [
       {
         role: "user",
         content: [
           ...(withPhotos ? photoBlocks : []),
-          { type: "text" as const, text: `Page URL: ${pageUrl}\n\nPage text:\n${pageText}` },
+          { type: "text" as const, text: `Page URL: ${pageUrl}\n\nPage text:\n${pageText}${creditLines.length ? `\n\nCredit lines found elsewhere on the page:\n${creditLines.join("\n")}` : ""}` },
         ],
       },
     ],
@@ -941,6 +966,12 @@ Fields:
     sector,
     style: rawStyle && validStyles.includes(rawStyle) ? rawStyle : null,
     is_relevant_project: parsed.is_relevant_project === true,
+    photographer: parsed.photographer && typeof parsed.photographer.name === "string" && parsed.photographer.name.trim().length >= 3
+      ? { name: parsed.photographer.name.trim().slice(0, 120), website: typeof parsed.photographer.website === "string" && parsed.photographer.website.trim() ? parsed.photographer.website.trim() : null }
+      : null,
+    venue_name: sector === "public" && typeof parsed.venue_name === "string" && parsed.venue_name.trim().length >= 2
+      ? parsed.venue_name.trim().slice(0, 120)
+      : null,
     primary_space: spaceBrief && typeof parsed.primary_space === "string" && spaceBrief.spaces.some((sp) => sp.slug === parsed.primary_space.trim())
       ? parsed.primary_space.trim()
       : null,
@@ -1071,7 +1102,9 @@ export async function importProjectFromUrl(opts: {
   const { getCompanyPublishOptions } = await import("@/lib/projects/publish-options")
   const publishClient = opts.service
   const publish = resolvedCompanyId ? await getCompanyPublishOptions(publishClient, resolvedCompanyId) : null
-  const isPartialImport = publish?.defaultKind === "partial"
+  // Public kent geen ruimteprojecten: een hotel van een keukenbouwer is
+  // gewoon een project.
+  const isPartialImport = publish?.defaultKind === "partial" && opts.sector !== "public"
   const spaceBrief: SpaceBrief | null = isPartialImport && publish && publish.spaces.length > 0
     ? { spaces: publish.spaces.map((sp) => ({ slug: sp.slug, label: spaceLabelSingular(sp.slug, "en") ?? sp.slug })) }
     : null
@@ -1103,6 +1136,7 @@ export async function importProjectFromUrl(opts: {
   // when Firecrawl itself is unavailable (no key, outage, credits), not
   // an equivalent route.
   let pageText!: string
+  let creditLines: string[] = []
   let imageUrls!: string[]
   let extracted!: ExtractedProject
   let haveContent = false
@@ -1127,6 +1161,7 @@ export async function importProjectFromUrl(opts: {
         return { error: "Could not fetch that page. Is the site publicly accessible?" }
       }
 
+      creditLines = creditLinesOf(result.markdown ?? "")
       pageText = (result.markdown ?? "").slice(0, 6000)
       const ogImage = result.metadata?.ogImage ?? undefined
       imageUrls = extractImagesFromMarkdown(result.markdown ?? "", url.toString(), ogImage)
@@ -1201,7 +1236,7 @@ export async function importProjectFromUrl(opts: {
       console.log("[scrape] ANTHROPIC_API_KEY set:", !!process.env.ANTHROPIC_API_KEY, "pageText length:", pageText.length)
       if (process.env.ANTHROPIC_API_KEY && pageText.length > 50) {
         try {
-          extracted = await extractWithClaude(pageText, url.toString(), imageUrls, spaceBrief, opts.sector ?? null)
+          extracted = await extractWithClaude(pageText, url.toString(), imageUrls, spaceBrief, opts.sector ?? null, creditLines)
         } catch (err) {
           logger.error("Claude extraction failed", { url: url.toString() }, err as Error)
           // Basic fallback from Firecrawl metadata. The user explicitly
@@ -1311,7 +1346,8 @@ export async function importProjectFromUrl(opts: {
     if (process.env.ANTHROPIC_API_KEY) {
       try {
         pageText = extractReadableText(doc)
-        extracted = await extractWithClaude(pageText, url.toString(), imageUrls, spaceBrief, opts.sector ?? null)
+        creditLines = creditLinesOf(doc.body?.textContent ? doc.body.textContent.replace(/\t/g, "\n") : pageText)
+        extracted = await extractWithClaude(pageText, url.toString(), imageUrls, spaceBrief, opts.sector ?? null, creditLines)
       } catch (err) {
         logger.error("Claude extraction failed, falling back to jsdom", { url: url.toString() }, err as Error)
         extracted = extractWithJsdom(doc)
@@ -1464,6 +1500,9 @@ export async function importProjectFromUrl(opts: {
     return publish.scopeSlugs.length === 1 ? renderImportScope(publish.scopeSlugs[0], "en") : null
   })()
 
+  // Leest de extractie het als public, dan alsnog een gewoon project.
+  const asPartial = isPartialImport && sector !== "public"
+
   const projectData = {
     title,
     description,
@@ -1479,15 +1518,18 @@ export async function importProjectFromUrl(opts: {
     ...(addressCountry ? { address_country: addressCountry } : {}),
     latitude,
     longitude,
-    project_type: isPartialImport ? null : importScope,
-    kind: isPartialImport ? ("partial" as const) : ("project" as const),
+    project_type: asPartial ? null : importScope,
+    kind: asPartial ? ("partial" as const) : ("project" as const),
     // De ruimte die de extractie koos, anders de enige ruimte van het
     // bedrijf; bij meerdere zonder keuze beslist de fototagging later.
-    primary_space_id: isPartialImport && publish
+    primary_space_id: asPartial && publish
       ? (publish.spaces.find((sp) => sp.slug === extracted.primary_space)?.id
         ?? (publish.spaces.length === 1 ? publish.spaces[0].id : null))
       : null,
     project_type_category_id: buildingTypeCategoryId,
+    // Public: de naam van de plek (migratie 390); Google-verwijzing en
+    // website worden na het aanmaken opgezocht (stap 13).
+    venue_name: sector === "public" ? extracted.venue_name ?? null : null,
     style_preferences: styleOptionId ? [styleOptionId] : null,
     status: "draft" as const,
     sector,
@@ -1679,6 +1721,51 @@ export async function importProjectFromUrl(opts: {
       .then(({ error }: { error: unknown }) => {
         if (error) logger.error("Scrape project_professionals insert failed", { projectId: created.id }, error as Error)
       })
+  }
+
+  // 12. De fotograaf van de pagina (best-effort): bestaande fotograaf op
+  // Arco, anders via Google Places of alleen naam en website.
+  if (extracted.photographer?.name) {
+    try {
+      const { creditPhotographerByName } = await import("@/lib/projects/photographer-credit")
+      const { data: ownerCompany } = owner
+        ? await opts.service.from("companies").select("name").eq("id", owner.companyId).maybeSingle()
+        : { data: null }
+      const res = await creditPhotographerByName(opts.service, created.id, {
+        name: extracted.photographer.name,
+        website: extracted.photographer.website,
+        ownerCompanyName: ownerCompany?.name ?? null,
+      })
+      if ("error" in res) logger.warn("Photographer credit failed", { projectId: created.id, error: res.error })
+    } catch (err) {
+      logger.warn("Photographer credit failed", { projectId: created.id, message: (err as Error)?.message })
+    }
+  }
+
+  // 13. Public: de plek op Google Places (best-effort) voor de verwijzing en
+  // de website. Alleen bij een duidelijke naamovereenkomst.
+  if (sector === "public" && extracted.venue_name) {
+    try {
+      const key = process.env.GOOGLE_MAPS_API_KEY ?? process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
+      if (key) {
+        const norm = (v: string) => v.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim()
+        const query = [extracted.venue_name, addressCity].filter(Boolean).join(" ")
+        const search = await fetch(`https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodeURIComponent(query)}&key=${key}`).then((r) => r.json())
+        const want = norm(extracted.venue_name)
+        const hit = Array.isArray(search?.results)
+          ? search.results.find((r: any) => r?.name && (norm(r.name).includes(want) || want.includes(norm(r.name))))
+          : null
+        if (hit?.place_id) {
+          const details = await fetch(`https://maps.googleapis.com/maps/api/place/details/json?place_id=${hit.place_id}&fields=website&key=${key}`).then((r) => r.json())
+          await opts.service.from("projects").update({
+            venue_place_id: hit.place_id,
+            venue_website: details?.result?.website ?? null,
+          }).eq("id", created.id)
+        }
+      }
+    } catch (err) {
+      logger.warn("Venue lookup failed", { projectId: created.id, message: (err as Error)?.message })
+    }
   }
 
   // Background Dutch translation removed — extractWithClaude now

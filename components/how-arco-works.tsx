@@ -1,6 +1,7 @@
 "use client"
 
-import { useTranslations } from "next-intl"
+import { useEdition, useHomeTranslations } from "@/hooks/use-edition"
+import { editionHref } from "@/lib/edition"
 
 import { Link } from "@/i18n/navigation"
 
@@ -31,7 +32,8 @@ import { Link } from "@/i18n/navigation"
  * dit is een gewone sectie en moet er ook zo uitzien.
  */
 export function HowArcoWorks() {
-  const t = useTranslations("home")
+  const t = useHomeTranslations()
+  const edition = useEdition()
 
   const steps: Array<{
     number: string
@@ -40,7 +42,7 @@ export function HowArcoWorks() {
     href?: string
     linkLabel?: string
   }> = [
-    { number: "01", title: t("feature_1_title"), description: t("feature_1_body"), href: "/projects", linkLabel: t("link_projects") },
+    { number: "01", title: t("feature_1_title"), description: t("feature_1_body"), href: editionHref(edition, "/projects"), linkLabel: t("link_projects") },
     { number: "02", title: t("feature_2_title"), description: t("feature_2_body"), href: "/professionals", linkLabel: t("link_professionals") },
     { number: "03", title: t("feature_3_title"), description: t("feature_3_body") },
   ]

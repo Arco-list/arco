@@ -159,6 +159,8 @@ export type ResolvedEstablishment = {
   formattedAddress: string | null
   city: string | null
   country: string | null
+  /** ISO-code van het land (NL, BE, …). */
+  countryCode: string | null
   stateRegion: string | null
   phone: string | null
   website: string | null
@@ -172,7 +174,7 @@ export type ResolvedEstablishment = {
   longitude: number | null
 }
 
-export async function searchEstablishmentPredictions(query: string): Promise<EstablishmentPrediction[]> {
+export async function searchEstablishmentPredictions(query: string, opts: { worldwide?: boolean } = {}): Promise<EstablishmentPrediction[]> {
   const q = query.trim()
   if (q.length < 2) return []
   try {
@@ -183,7 +185,11 @@ export async function searchEstablishmentPredictions(query: string): Promise<Est
     }
     const predictions = await new Promise<any[]>((resolve) => {
       autocompleteService.getPlacePredictions(
-        { input: q, types: ["establishment"], componentRestrictions: { country: "nl" } },
+        // Standaard Nederland; worldwide voor de plek van een public project
+        // (een hotel in Lissabon).
+        opts.worldwide
+          ? { input: q, types: ["establishment"] }
+          : { input: q, types: ["establishment"], componentRestrictions: { country: "nl" } },
         (preds: any, status: string) => resolve(status === "OK" && preds ? preds : []),
       )
     })
@@ -264,10 +270,11 @@ export async function resolveEstablishmentDetails(placeId: string): Promise<Reso
 
     let city = ""
     let country = ""
+    let countryCode = ""
     let stateRegion = ""
     for (const comp of place.address_components ?? []) {
       if (comp.types.includes("locality")) city = comp.long_name
-      if (comp.types.includes("country")) country = comp.long_name
+      if (comp.types.includes("country")) { country = comp.long_name; countryCode = comp.short_name ?? "" }
       if (comp.types.includes("administrative_area_level_1")) stateRegion = comp.long_name
     }
     const website: string | null = place.website ?? null
@@ -282,6 +289,7 @@ export async function resolveEstablishmentDetails(placeId: string): Promise<Reso
       formattedAddress: place.formatted_address ?? null,
       city: city || null,
       country: country || null,
+      countryCode: countryCode || null,
       stateRegion: stateRegion || null,
       phone: place.formatted_phone_number ?? null,
       website,

@@ -1,4 +1,5 @@
 "use client"
+import { isLiveCountryCode } from "@/lib/countries"
 import {
   createContext,
   useContext,
@@ -14,6 +15,7 @@ import {
 import { usePathname, useSearchParams } from "next/navigation"
 
 import { useProjectTaxonomy } from "@/hooks/use-project-taxonomy"
+import type { ProjectSector } from "@/lib/sector"
 import { PROVINCES } from "@/lib/provinces"
 import { getBrowserSupabaseClient } from "@/lib/supabase/browser"
 import { useAuth } from "@/contexts/auth-context"
@@ -292,6 +294,9 @@ interface FilterContextType {
    *  dan LIVE_COUNTRY_MIN_PROJECTS projecten; admins elk land met projecten.
    *  Nederland eerst, daarna op aantal. */
   visibleCountries: Array<{ code: string; projects: number }>
+  /** Wonen (/projects) of Arco Public (/public/projects): welke projecten,
+   *  types en ruimtes de discoverpagina toont. */
+  sector: ProjectSector
 }
 
 const FilterContext = createContext<FilterContextType | undefined>(undefined)
@@ -322,7 +327,7 @@ export interface HubDef {
 
 // ─── Provider ─────────────────────────────────────────────────────────────────
 
-function FilterProviderInner({ children, hubs = [], hubSlug }: { children: ReactNode; hubs?: HubDef[]; hubSlug?: string }) {
+function FilterProviderInner({ children, hubs = [], hubSlug, sector = "residential" }: { children: ReactNode; hubs?: HubDef[]; hubSlug?: string; sector?: ProjectSector }) {
   // The hub preset applies only while the URL is still on the hub's path.
   // Filter changes sync via shallow history.replaceState (no server
   // navigation), so this tree survives leaving the hub URL — the preset
@@ -331,7 +336,7 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
   const activeHub = hubSlug && livePathname.endsWith(`/${hubSlug}`)
     ? hubs.find((h) => h.slug === hubSlug) ?? null
     : null
-  const { categories, taxonomyOptions, cities, isLoading: taxonomyLoading, error: taxonomyError, refresh } = useProjectTaxonomy()
+  const { categories, taxonomyOptions, cities, isLoading: taxonomyLoading, error: taxonomyError, refresh } = useProjectTaxonomy(sector)
   const initialSearchParams = useSearchParams()
   // Seed keyword from URL so the first render already has it — otherwise the
   // discover page mounts with empty filters, fetches all results, then
@@ -426,11 +431,14 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
   const [projectLocations, setProjectLocations] = useState<ProjectLocationRow[]>([])
   useEffect(() => {
     let alive = true
-    void (getBrowserSupabaseClient() as any).rpc("get_project_locations").then(({ data }: { data: ProjectLocationRow[] | null }) => {
+    // Per sector (migratie 389): Arco Public telt alleen public projecten.
+    const sb = getBrowserSupabaseClient() as any
+    const call = sector === "public" ? sb.rpc("get_project_locations_for", { p_sector: "public" }) : sb.rpc("get_project_locations")
+    void call.then(({ data }: { data: ProjectLocationRow[] | null }) => {
       if (alive && Array.isArray(data)) setProjectLocations(data)
     })
     return () => { alive = false }
-  }, [])
+  }, [sector])
 
   const setSelectedLocations = useCallback((locations: string[]) => {
     if (!Array.isArray(locations)) {
@@ -858,7 +866,8 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
     const counts = new Map<string, number>([[DEFAULT_COUNTRY, 0]])
     for (const r of projectLocations) counts.set(r.country_code, (counts.get(r.country_code) ?? 0) + r.projects)
     return Array.from(counts.entries())
-      .filter(([code, n]) => code === DEFAULT_COUNTRY || (viewerIsAdmin ? n > 0 : n > LIVE_COUNTRY_MIN_PROJECTS))
+      // Bezoekers: alleen landen die live zijn (lib/countries.ts) én boven de drempel.
+      .filter(([code, n]) => code === DEFAULT_COUNTRY || (viewerIsAdmin ? n > 0 : isLiveCountryCode(code) && n > LIVE_COUNTRY_MIN_PROJECTS))
       .sort((a, b) => (a[0] === DEFAULT_COUNTRY ? -1 : b[0] === DEFAULT_COUNTRY ? 1 : b[1] - a[1]))
       .map(([code, projects]) => ({ code, projects }))
   }, [projectLocations, viewerIsAdmin])
@@ -874,8 +883,16 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
     for (const h of hubs) {
       if (h.kind === "province" && h.region && h.cityNames?.length) map[h.region] = h.cityNames
     }
+    // Zonder hubs (Arco Public): de provincies en plaatsen van de projecten zelf.
+    if (hubs.length === 0) {
+      for (const r of projectLocations) {
+        if (r.country_code !== DEFAULT_COUNTRY || !r.region || !r.city) continue
+        if (!PROVINCES[r.region]) continue
+        map[r.region] = Array.from(new Set([...(map[r.region] ?? []), r.city]))
+      }
+    }
     return map
-  }, [hubs])
+  }, [hubs, projectLocations])
 
   const hasActiveFilters = () =>
     selectedTypes.length > 0 ||
@@ -914,6 +931,7 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
         regionCityMap,
         projectLocations,
         visibleCountries,
+        sector,
       }}
     >
       {children}
@@ -921,10 +939,10 @@ function FilterProviderInner({ children, hubs = [], hubSlug }: { children: React
   )
 }
 
-export function FilterProvider({ children, hubs, hubSlug }: { children: ReactNode; hubs?: HubDef[]; hubSlug?: string }) {
+export function FilterProvider({ children, hubs, hubSlug, sector }: { children: ReactNode; hubs?: HubDef[]; hubSlug?: string; sector?: ProjectSector }) {
   return (
     <Suspense fallback={<div>Loading filters...</div>}>
-      <FilterProviderInner hubs={hubs} hubSlug={hubSlug}>{children}</FilterProviderInner>
+      <FilterProviderInner hubs={hubs} hubSlug={hubSlug} sector={sector}>{children}</FilterProviderInner>
     </Suspense>
   )
 }

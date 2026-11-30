@@ -38,3 +38,31 @@ export const PUBLIC_TYPES = [
 ] as const
 export const PUBLIC_TYPE_SLUGS: string[] = PUBLIC_TYPES.map((t) => t.slug)
 export const RESIDENTIAL_TYPE_SLUGS = ["villa", "apartment", "townhouse", "bungalow", "chalet", "farm", "extension"]
+
+/**
+ * De ruimtes van Arco Public in leesvolgorde: eerst het gebouw, dan de
+ * ruimtes van de zes types, dan buiten. "other" staat er niet in: geen
+ * ingang die iemand zoekt.
+ */
+export const PUBLIC_SPACE_ORDER = [
+  "exterior", "lobby", "restaurant", "bar", "room", "shop-floor", "workspace", "meeting-room", "wellness", "garden", "terrace",
+]
+
+/**
+ * Het label van de plek op een public project (projects.venue_name,
+ * migratie 390), volgens het type: een hotel heet "Hotel", een restaurant
+ * "Restaurant". Zonder passend type: "Opdrachtgever". Accepteert de slug
+ * (hotel), de Engelse naam uit de database (Hotel, Restaurant & bar) of de
+ * Nederlandse (Winkel, Kantoor).
+ */
+export function venueLabel(type: string | null | undefined, locale: string): string {
+  const nl = locale === "nl"
+  const key = (type ?? "").trim().toLowerCase().replace(/\s*&\s*/g, "-").replace(/\s+/g, "-")
+  switch (key) {
+    case "hotel": return "Hotel"
+    case "restaurant-bar": return "Restaurant"
+    case "shop": case "winkel": return nl ? "Winkel" : "Shop"
+    case "office": case "kantoor": return nl ? "Kantoor" : "Office"
+    default: return nl ? "Opdrachtgever" : "Client"
+  }
+}

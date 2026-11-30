@@ -59,6 +59,7 @@ export function ProfessionalsGrid({
     sortBy,
     setSortBy,
     clearAllFilters,
+    selectedCountry, setSelectedCountry, visibleCountries, viewerIsAdmin,
   } = useProfessionalFilters()
 
   const { savedProfessionalIds, saveProfessional, removeProfessional, mutatingProfessionalIds } =
@@ -169,6 +170,25 @@ export function ProfessionalsGrid({
           },
         }))
   const showCityLevel = selectedRegions.length > 0 || selectedCities.length > 0
+
+  // ── Land (migratie 391) ─────────────────────────────────────────────
+  // Standaard Nederland. Bezoekers kiezen uit de live landen (50+ bedrijven);
+  // admins uit elk land met bedrijven, plus "Alle landen".
+  const countryName = (code: string) => {
+    try { return new Intl.DisplayNames([gridLocale], { type: "region" }).of(code) ?? code } catch { return code }
+  }
+  const isAllCountries = selectedCountry === "ALL"
+  const isNetherlands = selectedCountry === "NL"
+  const hasCountryChoice = visibleCountries.length > 1
+  const countryItems: BreadcrumbSelectItem[] = [
+    ...(viewerIsAdmin ? [{ label: nl ? "Alle landen" : "All countries", checked: isAllCountries, onToggle: () => { if (!isAllCountries) setSelectedCountry("ALL") } }] : []),
+    ...visibleCountries.map(({ code }) => ({
+      label: countryName(code),
+      checked: selectedCountry === code,
+      onToggle: () => { if (selectedCountry !== code) setSelectedCountry(code) },
+    })),
+  ]
+  const countryCrumbLabel = isAllCountries ? (nl ? "Alle landen" : "All countries") : countryName(selectedCountry)
   const provinceLabelSource = Array.from(new Set([...selectedRegions, ...derivedRegions]))
   const provinceCrumbLabel =
     provinceLabelSource.length === 0
@@ -211,7 +231,7 @@ export function ProfessionalsGrid({
   const typePart = typeLabels.length === 0 || typeLabels.length > 2 ? t("title") : joinAmp(typeLabels)
   const locationPart =
     titleLocations.length === 0
-      ? t("heading_default_location")
+      ? (isNetherlands ? t("heading_default_location") : isAllCountries ? (nl ? "alle landen" : "all countries") : countryName(selectedCountry))
       : titleLocations.length > 2
         ? `${titleLocations.length} ${nl ? "locaties" : "locations"}`
         : joinAmp(titleLocations)
@@ -219,7 +239,7 @@ export function ProfessionalsGrid({
 
   // Zonder keuze en zonder hub is dit de ingang, geen lijst: een eigen
   // kop met één zin eronder; de dienstentegels staan er al.
-  const isBrowseHome = !hubMode && selectedCategories.length === 0 && selectedServices.length === 0 && selectedCities.length === 0 && selectedRegions.length === 0 && !keyword
+  const isBrowseHome = !hubMode && isNetherlands && selectedCategories.length === 0 && selectedServices.length === 0 && selectedCities.length === 0 && selectedRegions.length === 0 && !keyword
   // The H1 above describes the filter state; the count line stays minimal.
   const headingText = displayCount === 1 ? "professional" : "professionals"
 
@@ -260,16 +280,28 @@ export function ProfessionalsGrid({
             {/* Country level: click resets the geo filters to all of
                 NL — becomes a country selector once more countries
                 exist. */}
-            <button
-              type="button"
-              className="discover-breadcrumb-item"
-              onClick={() => {
-                setSelectedRegions([])
-                setSelectedCities([])
-              }}
-            >
-              {t("breadcrumb_netherlands")}
-            </button>
+            {hasCountryChoice ? (
+              <BreadcrumbSelect label={countryCrumbLabel} items={countryItems} muted={false} />
+            ) : (
+              <button
+                type="button"
+                className="discover-breadcrumb-item"
+                onClick={() => {
+                  setSelectedRegions([])
+                  setSelectedCities([])
+                }}
+              >
+                {t("breadcrumb_netherlands")}
+              </button>
+            )}
+            {/* Buiten Nederland zijn er geen provincies: direct een plaats. */}
+            {!isNetherlands && !isAllCountries && cityChoices.length > 0 && (
+              <>
+                <span className="discover-breadcrumb-sep" aria-hidden="true">/</span>
+                <BreadcrumbSelect label={cityCrumbLabel} items={crumbItems("cities")} muted={selectedCities.length === 0} />
+              </>
+            )}
+            {isNetherlands && (<>
             <span className="discover-breadcrumb-sep" aria-hidden="true">/</span>
             {/* With cities picked the province level collapses from a
                 dropdown to a drill-back: one click refilters on the
@@ -294,6 +326,7 @@ export function ProfessionalsGrid({
                 <BreadcrumbSelect label={cityCrumbLabel} items={crumbItems("cities")} muted={selectedCities.length === 0} />
               </>
             )}
+            </>)}
             {leafCrumb && (
               <>
                 <span className="discover-breadcrumb-sep" aria-hidden="true">/</span>

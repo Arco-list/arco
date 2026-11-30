@@ -9,7 +9,7 @@ import {
   type KeyboardEvent,
 } from "react"
 import { createPortal } from "react-dom"
-import { X } from "lucide-react"
+import { BedDouble, Building2, ConciergeBell, Laptop, ShoppingBag, Sparkles, Sun, Trees, UtensilsCrossed, Users, Wine, X } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import { PROJECT_SCOPES, translateBuildingType, translateProjectStyle, translateScope } from "@/lib/project-translations"
 
@@ -25,7 +25,7 @@ interface SpaceOption {
   icon: React.ReactNode
 }
 
-const SPACE_OPTIONS: SpaceOption[] = [
+const RESIDENTIAL_SPACE_OPTIONS: SpaceOption[] = [
   {
     key: "exterior",
     labelKey: "exterior",
@@ -168,6 +168,23 @@ const SPACE_OPTIONS: SpaceOption[] = [
       </svg>
     ),
   },
+]
+
+// De ruimtes van Arco Public (PUBLIC_SPACE_ORDER), met dezelfde maat en
+// lijndikte als de woonpictogrammen hierboven.
+const publicIcon = (Icon: typeof X) => <Icon size={16} strokeWidth={1.3} />
+const PUBLIC_SPACE_OPTIONS: SpaceOption[] = [
+  { key: "exterior" as ProjectSpaceKey, labelKey: "exterior", icon: publicIcon(Building2) },
+  { key: "lobby" as ProjectSpaceKey, labelKey: "lobby", icon: publicIcon(ConciergeBell) },
+  { key: "restaurant" as ProjectSpaceKey, labelKey: "restaurant", icon: publicIcon(UtensilsCrossed) },
+  { key: "bar" as ProjectSpaceKey, labelKey: "bar", icon: publicIcon(Wine) },
+  { key: "room" as ProjectSpaceKey, labelKey: "room", icon: publicIcon(BedDouble) },
+  { key: "shop-floor" as ProjectSpaceKey, labelKey: "shop-floor", icon: publicIcon(ShoppingBag) },
+  { key: "workspace" as ProjectSpaceKey, labelKey: "workspace", icon: publicIcon(Laptop) },
+  { key: "meeting-room" as ProjectSpaceKey, labelKey: "meeting-room", icon: publicIcon(Users) },
+  { key: "wellness" as ProjectSpaceKey, labelKey: "wellness", icon: publicIcon(Sparkles) },
+  { key: "garden" as ProjectSpaceKey, labelKey: "garden", icon: publicIcon(Trees) },
+  { key: "terrace" as ProjectSpaceKey, labelKey: "terrace", icon: publicIcon(Sun) },
 ]
 
 // Project sort options are defined in lib/projects/sort.ts — re-exported
@@ -501,7 +518,10 @@ export function FilterBar({ sortBy, onSortChange }: FilterBarProps) {
     clearAllFilters,
     removeFilter,
     taxonomy,
+    sector,
   } = useFilters()
+  // Wonen of Arco Public: de ruimtes in de Ruimte-dropdown en de lade.
+  const SPACE_OPTIONS = sector === "public" ? PUBLIC_SPACE_OPTIONS : RESIDENTIAL_SPACE_OPTIONS
 
   const { categories, taxonomyOptions, cities = [], isLoading: taxonomyLoading } = taxonomy
 

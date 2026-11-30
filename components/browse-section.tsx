@@ -2,7 +2,8 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { useTranslations } from "next-intl"
+import { useEdition, useHomeTranslations } from "@/hooks/use-edition"
+import { editionHref } from "@/lib/edition"
 
 // Types for the three browse paths
 export interface BrowseCard {
@@ -25,11 +26,13 @@ function BrowseCarousel({ items, sectionTitle, viewAllHref, viewAllLabel }: {
   viewAllHref: string
   viewAllLabel: string
 }) {
+  const edition = useEdition()
+  if (items.length === 0) return null
   return (
     <div>
       <div className="section-header">
         <h2 className="arco-section-title">{sectionTitle}</h2>
-        <Link href={viewAllHref} className="view-all-link">
+        <Link href={editionHref(edition, viewAllHref)} className="view-all-link">
           <span className="arco-text-link-label">{viewAllLabel}</span>
           <span aria-hidden>→</span>
         </Link>
@@ -65,35 +68,25 @@ function BrowseCarousel({ items, sectionTitle, viewAllHref, viewAllLabel }: {
 }
 
 export function BrowseSection({ projects, spaces, professionals }: BrowseSectionProps) {
-  const t = useTranslations("home")
+  const t = useHomeTranslations()
   return (
     <section className="py-16 max-md:py-10 bg-white">
       <div className="wrap">
 
-        <BrowseCarousel
-          items={projects}
-          sectionTitle={t("published_work")}
-          viewAllHref="/projects"
-          viewAllLabel={t("view_all_projects")}
-        />
-
-        <div className="my-16 max-md:my-10" />
-
-        <BrowseCarousel
-          items={spaces}
-          sectionTitle={t("featured_spaces")}
-          viewAllHref="/projects?filter=space"
-          viewAllLabel={t("view_all_spaces")}
-        />
-
-        <div className="my-16 max-md:my-10" />
-
-        <BrowseCarousel
-          items={professionals}
-          sectionTitle={t("credited_professionals")}
-          viewAllHref="/professionals"
-          viewAllLabel={t("view_all_professionals")}
-        />
+        {/* Lege rails vallen weg, en de ruimte ertussen mee (Arco Public
+            kan tijdens het vullen nog zonder ruimtes of professionals zijn). */}
+        {[
+          { key: "projects", items: projects, title: t("published_work"), href: "/projects", label: t("view_all_projects") },
+          { key: "spaces", items: spaces, title: t("featured_spaces"), href: "/projects?filter=space", label: t("view_all_spaces") },
+          { key: "professionals", items: professionals, title: t("credited_professionals"), href: "/professionals", label: t("view_all_professionals") },
+        ]
+          .filter((rail) => rail.items.length > 0)
+          .map((rail, i) => (
+            <div key={rail.key}>
+              {i > 0 && <div className="my-16 max-md:my-10" />}
+              <BrowseCarousel items={rail.items} sectionTitle={rail.title} viewAllHref={rail.href} viewAllLabel={rail.label} />
+            </div>
+          ))}
 
       </div>
     </section>

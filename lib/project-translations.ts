@@ -209,6 +209,13 @@ const CATEGORY_NAME_LABELS: Record<string, Record<ScopeLocale, string>> = {
   farm: { en: "Farm", nl: "Boerderij" },
   extension: { en: "Extension", nl: "Uitbouw" },
   other: { en: "Other", nl: "Anders" },
+  // Arco Public (migratie 383): de zes projecttypes.
+  hotel: { en: "Hotel", nl: "Hotel" },
+  "restaurant-bar": { en: "Restaurant & bar", nl: "Restaurant & bar" },
+  shop: { en: "Shop", nl: "Winkel" },
+  office: { en: "Office", nl: "Kantoor" },
+  "wellness-sport": { en: "Wellness & sport", nl: "Wellness & sport" },
+  "culture-public": { en: "Culture & public", nl: "Cultuur & publiek" },
 }
 
 /**

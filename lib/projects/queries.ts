@@ -100,6 +100,8 @@ export const fetchDiscoverProjects = async (
     includePartial?: boolean
     /** ISO-code of "ALL"; standaard "NL". */
     country?: string
+    /** Wonen (standaard) of Arco Public (project_public_documents, migratie 389). */
+    sector?: "residential" | "public"
   },
 ): Promise<DiscoverProject[]> => {
   const supabase = await createServerSupabaseClient()
@@ -108,6 +110,7 @@ export const fetchDiscoverProjects = async (
   // De Nederlandse site opent op Nederland (migratie 385); de client
   // haalt een ander land op zodra ?country= gezet is.
   const country = options?.country ?? "NL"
+  const docsView = (options?.sector === "public" ? "project_public_documents" : "project_search_documents") as "project_search_documents"
 
   // ── 1. Base project rows ──────────────────────────────────────────────────
   let baseRows: Tables<"project_search_documents">[] | null = null
@@ -118,7 +121,7 @@ export const fetchDiscoverProjects = async (
     // The client hook excludes these SSR-shown ids from its own shuffled
     // sequence, so "Load more" never repeats them.
     let idQuery = supabase
-      .from("project_search_documents")
+      .from(docsView)
       .select("id, is_featured, project_type")
       .eq("status", "published")
     if (!includePartial) idQuery = idQuery.neq("kind", "partial")
@@ -135,7 +138,7 @@ export const fetchDiscoverProjects = async (
     const orderedIds = orderFeaturedFeed(idRows ?? [], Math.random()).slice(0, INITIAL_PAGE_SIZE)
     if (orderedIds.length === 0) return []
     const { data: rows, error: rowsError } = await supabase
-      .from("project_search_documents")
+      .from(docsView)
       .select("*")
       .in("id", orderedIds)
     if (rowsError) {
@@ -151,7 +154,7 @@ export const fetchDiscoverProjects = async (
       .sort((a, b) => (orderIndex.get(a.id ?? "") ?? 0) - (orderIndex.get(b.id ?? "") ?? 0))
   } else {
     let baseQuery = supabase
-      .from("project_search_documents")
+      .from(docsView)
       .select("*")
       .eq("status", "published")
     if (!includePartial) baseQuery = baseQuery.neq("kind", "partial")

@@ -178,6 +178,7 @@ export async function fetchPhotographerDetail(
       projectYear: p.project_year ?? null,
       stylePreferences: Array.isArray(p.style_preferences) ? (p.style_preferences as string[]) : null,
       projectType: p.project_type ?? null,
+      sector: "residential",
     }))
   }
 

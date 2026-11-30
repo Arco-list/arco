@@ -7,6 +7,7 @@ import { getProfessionalHubs, proNamePluralOf, servicePlural } from "@/lib/profe
 import { PROVINCES, cityLabel } from "@/lib/provinces"
 import { typeLabel, scopeLabel, spaceNoun } from "@/lib/type-labels"
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server"
+import { PUBLIC_SPACE_ORDER } from "@/lib/sector"
 import { activeCategories, categoryLabel, categoryTree, getCatalogCategories } from "@/lib/products/catalog"
 
 /**
@@ -207,6 +208,60 @@ async function buildNavMenus(locale: string): Promise<NavMenus> {
  */
 const TTL_MS = 5 * 60 * 1000
 const memo = new Map<string, { at: number; value: Promise<NavMenus> }>()
+
+/**
+ * De menu's van Arco Public (lib/edition). Professionals en Producten zijn
+ * dezelfde als in Arco: dezelfde bedrijven en hetzelfde assortiment. Alleen
+ * Projecten is eigen: de zes projecttypes en de ruimtes van public, met
+ * links naar /public/projects. Geen voorraaddrempel zoals bij de hubs: het
+ * overzicht filtert zelf, en een type zonder projecten toont dat.
+ */
+async function buildPublicNavMenus(locale: string): Promise<NavMenus> {
+  const nl = locale === "nl"
+  const supabase = createServiceRoleSupabaseClient() as any
+  const [base, { data: typeRows }, { data: spaceRows }] = await Promise.all([
+    getNavMenus(locale),
+    supabase.from("categories").select("slug, name, name_nl, sort_order").eq("sector", "public").eq("is_active", true).order("sort_order"),
+    supabase.from("spaces").select("slug, name").in("sector", ["public", "both"]).eq("is_active", true),
+  ])
+  const types = ((typeRows ?? []) as Array<{ slug: string; name: string; name_nl: string | null }>).map((r) => ({
+    href: `/public/projects?type=${encodeURIComponent(r.slug)}`,
+    label: (nl ? r.name_nl : null) ?? r.name,
+  }))
+  const spaces = ((spaceRows ?? []) as Array<{ slug: string; name: string }>)
+    .filter((r) => PUBLIC_SPACE_ORDER.includes(r.slug))
+    .sort((a, b) => PUBLIC_SPACE_ORDER.indexOf(a.slug) - PUBLIC_SPACE_ORDER.indexOf(b.slug))
+    .map((r) => ({
+    href: `/public/projects?space=${encodeURIComponent(r.slug)}`,
+    label: spaceNoun(r.slug, locale) || r.name,
+  }))
+  return {
+    ...base,
+    projects: {
+      columns: [
+        { label: nl ? "Projecttype" : "Project type", links: types },
+        { label: nl ? "Ruimtes" : "Spaces", links: spaces.slice(0, COLUMN_CAP) },
+        ...(spaces.length > COLUMN_CAP ? [{ label: "\u00a0", links: spaces.slice(COLUMN_CAP, COLUMN_CAP * 2) }] : []),
+      ].filter((c) => c.links.length > 0),
+      allHref: "/public/projects",
+      allLabel: nl ? "Alle projecten" : "All projects",
+    },
+  }
+}
+
+const cachedPublicNavMenus = unstable_cache(buildPublicNavMenus, ["nav-menus-public-v1"], { revalidate: 300, tags: ["nav-menus"] })
+
+export function getPublicNavMenus(locale: string): Promise<NavMenus> {
+  const key = `public:${locale}`
+  const hit = memo.get(key)
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.value
+  const value = cachedPublicNavMenus(locale).catch((err) => {
+    memo.delete(key)
+    throw err
+  })
+  memo.set(key, { at: Date.now(), value })
+  return value
+}
 
 // v2: het professionalsmenu toont alle diensten uit de taxonomie (niet
 // alleen die met een hub); een nieuwe sleutel zodat de oude vorm niet blijft hangen.

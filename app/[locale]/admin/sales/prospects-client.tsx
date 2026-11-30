@@ -1382,7 +1382,7 @@ export function ProspectsClient({
                         checked={serviceFilter.includes(s.id)}
                         onCheckedChange={() => handleFilterChange({ services: serviceFilter.includes(s.id) ? serviceFilter.filter((id) => id !== s.id) : [...serviceFilter, s.id] })}
                         onSelect={(e) => e.preventDefault()}
-                        className="text-xs pl-8"
+                        className="text-xs pl-6"
                       >
                         {s.name}
                       </DropdownMenuCheckboxItem>

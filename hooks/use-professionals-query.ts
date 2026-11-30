@@ -1,5 +1,6 @@
 "use client"
 
+import { COUNTRY_NAME_BY_CODE } from "@/lib/countries"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useLocale } from "next-intl"
 
@@ -147,6 +148,7 @@ export function useProfessionalsQuery(
     selectedCities,
     selectedRegions,
     regionCityMap,
+    selectedCountry,
     keyword,
     taxonomy,
     sortBy,
@@ -228,7 +230,8 @@ export function useProfessionalsQuery(
 
         const filterParams = {
           search_query: keyword.trim().length > 0 ? keyword.trim() : null,
-          country_filter: null,
+          // Het land uit de breadcrumb (migratie 391); alle landen = geen filter.
+          country_filter: selectedCountry === "ALL" ? null : COUNTRY_NAME_BY_CODE[selectedCountry] ?? "Netherlands",
           state_filter: null,
           city_filters: (() => { const c = effectiveCityFilters(selectedCities, selectedRegions, regionCityMap); return c.length > 0 ? c : null })(),
           category_filters: validCategories.length > 0 ? validCategories : null,
@@ -320,7 +323,7 @@ export function useProfessionalsQuery(
         }
       }
     },
-    [keyword, selectedCategories, selectedCities, selectedRegions, regionCityMap, selectedServices, sortBy, shuffleSeed, locale],
+    [keyword, selectedCategories, selectedCities, selectedRegions, regionCityMap, selectedServices, sortBy, shuffleSeed, locale, selectedCountry],
   )
 
   useEffect(() => {
@@ -335,6 +338,8 @@ export function useProfessionalsQuery(
       selectedServices.length > 0 ||
       selectedCities.length > 0 ||
       selectedRegions.length > 0 ||
+      // De SSR-pagina is Nederland; een ander land haalt zijn eigen lijst op.
+      selectedCountry !== "NL" ||
       keyword.trim().length > 0
 
     // If we have initial SSR data, no filters, and the sort hasn't changed
@@ -413,6 +418,7 @@ export function useProfessionalsForMap(enabled: boolean): {
     selectedCities,
     selectedRegions,
     regionCityMap,
+    selectedCountry,
     keyword,
     sortBy,
   } = useProfessionalFilters()
@@ -433,7 +439,7 @@ export function useProfessionalsForMap(enabled: boolean): {
 
     const filterParams = {
       search_query: keyword.trim().length > 0 ? keyword.trim() : null,
-      country_filter: null,
+      country_filter: selectedCountry === "ALL" ? null : COUNTRY_NAME_BY_CODE[selectedCountry] ?? "Netherlands",
       state_filter: null,
       city_filters: (() => { const c = effectiveCityFilters(selectedCities, selectedRegions, regionCityMap); return c.length > 0 ? c : null })(),
       category_filters: validCategories.length > 0 ? validCategories : null,
@@ -477,7 +483,7 @@ export function useProfessionalsForMap(enabled: boolean): {
     return () => controller.abort()
     // selectedRegions/regionCityMap feed effectiveCityFilters above —
     // without them in the deps a province filter never refetched the map.
-  }, [enabled, keyword, selectedCategories, selectedServices, selectedCities, selectedRegions, regionCityMap, sortBy, locale])
+  }, [enabled, keyword, selectedCategories, selectedServices, selectedCities, selectedRegions, regionCityMap, sortBy, locale, selectedCountry])
 
   return { mapProfessionals, isMapLoading }
 }

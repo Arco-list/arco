@@ -9,7 +9,7 @@ import { fetchPage } from "@/lib/collections/fetch-page"
 import { absoluteHttpUrl, pageMainImage, storeRemoteImage, stripWww } from "@/lib/collections/shared"
 import { importProjectFromUrl } from "@/lib/projects/import-from-url"
 import { PUBLIC_TYPE_SLUGS } from "@/lib/sector"
-import { MAX_PORTFOLIO_PAGES, MAX_PROJECTS, PROJECT_KINDS, pickProjectPagesRequest, projectOverviewRequest, type OverviewProject, type PickedProjects } from "@/lib/company-projects/prompts"
+import { MAX_PORTFOLIO_PAGES, MAX_PROJECTS, PROJECT_KINDS, imageryRequest, pickProjectPagesRequest, projectOverviewRequest, type OverviewProject, type PickedProjects } from "@/lib/company-projects/prompts"
 
 /**
  * Projecten van een bedrijf, op de achtergrond (migratie 380), zoals de
@@ -22,6 +22,7 @@ import { MAX_PORTFOLIO_PAGES, MAX_PROJECTS, PROJECT_KINDS, pickProjectPagesReque
  *   reading_pages   wacht; daarna de gevonden projecten als kandidaten
  *   storing_images  het beeld van elke kandidaat naar onze opslag (zonder
  *                   beeld op het overzicht: de og:image van de projectpagina)
+ *   checking_images batch: is elk beeld een foto of een render (migratie 388)
  *   done
  *
  * Importeren (kind "import"): de gekozen kandidaten (state.items) één voor
@@ -67,6 +68,58 @@ export const normalizeSourceUrl = (u: string) => {
   try { return new URL(u).toString().replace(/\/+$/, "").toLowerCase() } catch { return u.replace(/\/+$/, "").toLowerCase() }
 }
 const cleanTitle = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 140)
+
+// ── Foto of render (migratie 388) ─────────────────────────────────────
+
+/** Een batch voor de kandidaten van een bedrijf (of alle, zonder bedrijf) met een beeld dat nog niet bekeken is. */
+export async function submitImageryBatch(sb: any, companyId: string | null): Promise<string | null> {
+  let q = sb.from("company_project_candidates").select("id, image_url")
+    .not("image_url", "is", null).is("imagery", null).limit(2000)
+  if (companyId) q = q.eq("company_id", companyId)
+  const { data } = await q
+  const rows = (data ?? []) as Array<{ id: string; image_url: string }>
+  if (rows.length === 0) return null
+  const requests: ReturnType<typeof imageryRequest>[] = []
+  for (let i = 0; i < rows.length; i += 8) {
+    await Promise.all(rows.slice(i, i + 8).map(async (r) => {
+      const image = await imageForClaude(r.image_url)
+      if (image) requests.push(imageryRequest(r.id, image))
+      // Niet op te halen of geen bruikbaar formaat: niet te zeggen.
+      else await sb.from("company_project_candidates").update({ imagery: "unknown" }).eq("id", r.id)
+    }))
+  }
+  return requests.length > 0 ? submitBatch(requests) : null
+}
+
+const CLAUDE_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"]
+
+/** Het beeld als base64 voor de batch; null als het niet lukt of te groot is (> 4,5 MB). */
+async function imageForClaude(url: string): Promise<{ mediaType: string; data: string } | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(20_000) })
+    if (!res.ok) return null
+    const mediaType = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase().replace("image/jpg", "image/jpeg")
+    if (!CLAUDE_IMAGE_TYPES.includes(mediaType)) return null
+    const buf = Buffer.from(await res.arrayBuffer())
+    if (buf.length > 4_500_000) return null
+    return { mediaType, data: buf.toString("base64") }
+  } catch {
+    return null
+  }
+}
+
+/** De uitkomsten wegschrijven; false zolang de batch nog loopt. */
+export async function applyImageryBatch(sb: any, batchId: string | null | undefined): Promise<boolean> {
+  if (!batchId) return true
+  const res = await readBatch(batchId)
+  if (!res) return false
+  for (const [id, data] of res.entries()) {
+    const v = data?.imagery
+    const imagery = v === "photo" || v === "render" ? v : "unknown"
+    await sb.from("company_project_candidates").update({ imagery }).eq("id", id)
+  }
+  return true
+}
 
 // ── Inventariseren ─────────────────────────────────────────────────────
 
@@ -195,7 +248,22 @@ async function stepInventory(sb: any, job: Job, company: Company, deadline: numb
       const { count: left } = await sb.from("company_project_candidates").select("id", { count: "exact", head: true })
         .eq("company_id", company.id).eq("status", "found").is("image_url", null)
       if ((left ?? 0) - failed.size > 0) return save(sb, job, { state: st, progress_done: done })
+      // Foto of render: één batch voor alle beelden die nog niet bekeken zijn.
+      const batchId = await submitImageryBatch(sb, company.id)
+      if (batchId) {
+        st.imageryBatch = batchId
+        await save(sb, job, { stage: "checking_images", state: st, progress_done: job.progress_total })
+        continue
+      }
       await save(sb, job, { stage: "done", state: st, progress_done: job.progress_total, finished_at: new Date().toISOString() })
+      revalidatePath("/admin/companies")
+      return
+    }
+
+    if (job.stage === "checking_images") {
+      const ready = await applyImageryBatch(sb, st.imageryBatch)
+      if (!ready) return
+      await save(sb, job, { stage: "done", state: st, finished_at: new Date().toISOString() })
       revalidatePath("/admin/companies")
       return
     }

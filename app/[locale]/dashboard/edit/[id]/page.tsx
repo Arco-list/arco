@@ -76,6 +76,7 @@ import {
   buildOwnerStatusOptions,
 } from "@/lib/contributor-status-config"
 import { setProjectSectorAction, setProjectStatusAction } from "@/app/admin/projects/actions"
+import { venueLabel } from "@/lib/sector"
 import { useLocale, useTranslations } from "next-intl"
 import { regenerateDescription, saveProjectTranslatedField } from "@/app/new-project/import/actions"
 import {
@@ -555,6 +556,12 @@ export default function ListingEditorPage() {
   const [isAdmin, setIsAdmin] = useState(false)
   // Wonen of arco public (migratie 384): bepaalt de types en ruimtes hieronder.
   const [projectSector, setProjectSector] = useState<"residential" | "public">("residential")
+  // De plek van een public project: het hotel, restaurant, de winkel (migratie 390).
+  const [venue, setVenue] = useState<{ name: string; placeId: string | null; website: string | null }>({ name: "", placeId: null, website: null })
+  const [venueQuery, setVenueQuery] = useState("")
+  const [venueResults, setVenueResults] = useState<Array<{ placeId: string; name: string; city: string | null }>>([])
+  const [isVenueSearching, setIsVenueSearching] = useState(false)
+  const venueSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Admin-zijn van de kijker, los van ?review: schakelt admin-only delen
   // van de editor (merken) aan bij elk bezoek, niet alleen in review.
   const [viewerIsAdmin, setViewerIsAdmin] = useState(false)
@@ -1201,9 +1208,11 @@ export default function ListingEditorPage() {
         const status = (project.status as ProjectStatus | null) ?? null
         setProjectStatus(status)
         // Los opgehaald: de gegenereerde types kennen de kolom nog niet (migratie 384).
-        void (supabase as any).from("projects").select("sector").eq("id", project.id).maybeSingle()
-          .then(({ data: sectorRow }: { data: { sector?: string | null } | null }) => {
-            if (!cancelled) setProjectSector(sectorRow?.sector === "public" ? "public" : "residential")
+        void (supabase as any).from("projects").select("sector, venue_name, venue_place_id, venue_website").eq("id", project.id).maybeSingle()
+          .then(({ data: sectorRow }: { data: { sector?: string | null; venue_name?: string | null; venue_place_id?: string | null; venue_website?: string | null } | null }) => {
+            if (cancelled) return
+            setProjectSector(sectorRow?.sector === "public" ? "public" : "residential")
+            setVenue({ name: sectorRow?.venue_name ?? "", placeId: sectorRow?.venue_place_id ?? null, website: sectorRow?.venue_website ?? null })
           })
         const storedReason = (project as { rejection_reason?: string | null }).rejection_reason ?? null
         setStoredRejectionReason(storedReason)
@@ -4429,6 +4438,64 @@ export default function ListingEditorPage() {
     })()
   }, [saveFieldDirect])
 
+  // ── Plek (public, migratie 390) ──────────────────────────────────────
+  // Zoeken in Google Places (bedrijven, wereldwijd); kiezen neemt naam,
+  // website en de plek zelf over — het adres van het hotel is de locatie
+  // van het project. Enter zonder keuze bewaart de getypte naam als vrije
+  // tekst, zonder Google-verwijzing.
+  const searchVenue = useCallback((query: string) => {
+    setVenueQuery(query)
+    if (venueSearchTimer.current) clearTimeout(venueSearchTimer.current)
+    if (query.trim().length < 2) { setVenueResults([]); return }
+    venueSearchTimer.current = setTimeout(async () => {
+      setIsVenueSearching(true)
+      try {
+        const { searchEstablishmentPredictions } = await import("@/lib/places/resolve-address")
+        setVenueResults(await searchEstablishmentPredictions(query, { worldwide: true }))
+      } catch { setVenueResults([]) }
+      setIsVenueSearching(false)
+    }, 300)
+  }, [])
+
+  const saveVenueText = useCallback((name: string) => {
+    const trimmed = name.trim()
+    setVenueQuery(""); setVenueResults([]); setEditingSpecBar(null)
+    if (!trimmed) return
+    setVenue({ name: trimmed, placeId: null, website: null })
+    void saveFieldDirect({ venue_name: trimmed, venue_place_id: null, venue_website: null })
+  }, [saveFieldDirect])
+
+  const handleSelectVenue = useCallback((placeId: string, fallbackName: string) => {
+    setVenueQuery(""); setVenueResults([]); setEditingSpecBar(null)
+    setVenue({ name: fallbackName, placeId, website: null })
+    void (async () => {
+      let details: Awaited<ReturnType<typeof import("@/lib/places/resolve-address")["resolveEstablishmentDetails"]>> = null
+      try {
+        const { resolveEstablishmentDetails } = await import("@/lib/places/resolve-address")
+        details = await resolveEstablishmentDetails(placeId)
+      } catch { details = null }
+      const name = details?.name || fallbackName
+      setVenue({ name, placeId, website: details?.website ?? null })
+      const patch: Record<string, unknown> = { venue_name: name, venue_place_id: placeId, venue_website: details?.website ?? null }
+      // De plek is de locatie: plaats, provincie, adres, coördinaten en land.
+      if (details?.city) {
+        const countryCode = details.countryCode && /^[A-Z]{2}$/.test(details.countryCode) ? details.countryCode : null
+        Object.assign(patch, {
+          location: details.city,
+          address_city: details.city,
+          address_region: details.stateRegion ?? null,
+          address_formatted: details.formattedAddress ?? null,
+          latitude: details.latitude ?? null,
+          longitude: details.longitude ?? null,
+          address_country: details.country ?? null,
+          ...(countryCode ? { country_code: countryCode } : {}),
+        })
+        setDetailsForm(prev => ({ ...prev, city: details!.city ?? prev.city, region: details!.stateRegion ?? prev.region }))
+      }
+      await saveFieldDirect(patch)
+    })()
+  }, [saveFieldDirect])
+
   // Location input change handler
   const handleLocationInputChange = (field: string, value: string | boolean) => {
     if (field === "address" && typeof value === "string") {
@@ -5258,6 +5325,17 @@ export default function ListingEditorPage() {
   // Category labels come from the DB unchanged (raw English `name` column) — we
   // run them through translateCategoryName so the NL dashboard sees "Stadswoning"
   // instead of "Townhouse" for a townhouse category, and so on.
+  // De Engelse naam van het gekozen type (Hotel, Restaurant & bar): voor
+  // het label van de plek op een public project (venueLabel).
+  const projectTypeName = (() => {
+    if (!detailsForm.projectType) return null
+    for (const catId of Object.keys(projectTypeOptionsByCategory)) {
+      const match = projectTypeOptionsByCategory[catId]?.find(o => o.value === detailsForm.projectType)
+      if (match) return match.label
+    }
+    return categoryOptions.find(o => o.value === detailsForm.projectType)?.label ?? null
+  })()
+
   const projectTypeLabel = (() => {
     if (detailsForm.projectType) {
       // Check child types across all categories
@@ -5378,7 +5456,9 @@ export default function ListingEditorPage() {
           .setup-nav-cta { font-size: 12px !important; padding: 6px 12px !important; white-space: nowrap; }
         }
         .spec-item-edit:hover   .ec-ico, .spec-item-edit:hover   .ec-txt { color: #1c1c1a; }
-        .spec-item-edit.editing { z-index: 10; }
+        /* Boven de ruimtekiezer op de fototegels (.photo-space-overlay, z-index 10),
+           die later in de pagina staat; onder de pop-ups (480+). */
+        .spec-item-edit.editing { z-index: 50; }
         .spec-item-edit.editing .ec-ico, .spec-item-edit.editing .ec-txt { color: #016D75; }
         .spec-item-edit.editing .spec-eyebrow { color: #016D75; }
         .dd-panel { position: absolute; left: 50%; transform: translateX(-50%); background: #fff; border: 1px solid #e8e8e6; border-radius: 7px; box-shadow: 0 12px 40px rgba(0,0,0,.12); overflow: hidden; overflow-y: auto; min-width: 180px; z-index: 20; top: calc(100% + 4px); }
@@ -5387,7 +5467,7 @@ export default function ListingEditorPage() {
         .dd-row.sel   { font-weight: 500; }
         .dd-check     { color: #016D75; font-size: 11px; }
         .dd-group-label { padding: 8px 14px 4px; font-size: 11px; font-weight: 500; color: #a1a1a0; text-transform: uppercase; letter-spacing: .04em; }
-        .spec-inp { width: 100%; text-align: center; font-size: 15px; font-weight: 500; color: #1c1c1a; background: transparent; border: none; border-bottom: 1px solid rgba(1,109,117,.3); outline: none; padding: 0 0 2px; font-family: inherit; }
+        .spec-inp { width: 100%; text-align: center; font-size: 15px; font-weight: 400; color: #1c1c1a; background: transparent; border: none; border-bottom: 1px solid rgba(1,109,117,.3); outline: none; padding: 0 0 2px; font-family: inherit; }
         .spec-inp-inline { width: 100%; text-align: center; font-size: 15px; font-weight: 400; color: #1c1c1a; background: transparent; border: none; border-bottom: 1px solid transparent; outline: none; padding: 0 0 2px; font-family: inherit; cursor: pointer; line-height: 1.3; -moz-appearance: textfield; }
         .spec-inp-inline::-webkit-outer-spin-button, .spec-inp-inline::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
         .spec-inp-inline::placeholder { color: #b0b0ae; }
@@ -6058,6 +6138,73 @@ export default function ListingEditorPage() {
         <div className="wrap">
           <div className="edit-specs-bar" data-tour="project-details" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 32, padding: "32px 0", borderTop: "1px solid #e8e8e6", borderBottom: "1px solid #e8e8e6" }}>
 
+          {/* Plek — alleen bij public: de naam van het hotel, restaurant,
+              de winkel of het kantoor (migratie 390). Label volgt het type. */}
+          {projectSector === "public" && (
+          <div
+            className={`spec-item-edit${editingSpecBar === "venue" ? " editing" : ""}`}
+            onClick={() => editingSpecBar !== "venue" && setEditingSpecBar("venue")}
+          >
+            <span className="ec-badge">
+              <span className="ec-ico"><svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M11.5 1.5l3 3L5 14H2v-3z" /></svg></span>
+              <span className="ec-txt">{t("edit_badge")}</span>
+            </span>
+            <span className="arco-eyebrow spec-eyebrow" style={{ display: "block", marginBottom: 8 }}>{venueLabel(projectTypeName, locale)}</span>
+            {editingSpecBar === "venue" ? (
+              <div style={{ position: "relative" }} onClick={e => e.stopPropagation()}>
+                <input
+                  autoFocus
+                  className="spec-inp"
+                  value={venueQuery}
+                  onChange={e => searchVenue(e.target.value)}
+                  placeholder={locale === "nl" ? "Zoek op naam…" : "Search by name…"}
+                  onKeyDown={e => {
+                    if (e.key === "Escape") { setVenueQuery(""); setVenueResults([]); setEditingSpecBar(null) }
+                    if (e.key === "Enter") { e.preventDefault(); saveVenueText(venueQuery) }
+                  }}
+                  onBlur={() => {
+                    setTimeout(() => { setVenueQuery(""); setVenueResults([]); setEditingSpecBar(prev => prev === "venue" ? null : prev) }, 150)
+                  }}
+                />
+                {venueQuery.trim().length >= 2 && (
+                  <div className="ccm-dropdown" style={{ position: "absolute", left: 0, right: 0, top: "100%", marginTop: 4, zIndex: 20, minWidth: 260 }}>
+                    {venueResults.map(r => (
+                      <button key={r.placeId} type="button" className="ccm-row" onMouseDown={e => { e.preventDefault(); handleSelectVenue(r.placeId, r.name) }}>
+                        <span className="truncate">
+                          <span style={{ fontWeight: 400 }}>{r.name}</span>
+                          {r.city && <span style={{ color: "#a1a1a0", marginLeft: 4 }}>{r.city}</span>}
+                        </span>
+                      </button>
+                    ))}
+                    {isVenueSearching && <div className="ccm-row" style={{ color: "#a1a1a0", cursor: "default" }}>{tSpecs("searching")}</div>}
+                    {/* Niet op Google: de getypte naam als vrije tekst. */}
+                    <button type="button" className="ccm-row" onMouseDown={e => { e.preventDefault(); saveVenueText(venueQuery) }}>
+                      <span className="truncate" style={{ color: "#6b6b68" }}>
+                        {locale === "nl" ? `Gebruik "${venueQuery.trim()}"` : `Use "${venueQuery.trim()}"`}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="arco-card-title" style={{ color: venue.name ? undefined : "#b0b0ae" }}>
+                {venue.name ? (
+                  <span className="spec-value">
+                    {venue.name}
+                    <SpecClearButton
+                      label={tSpecs("clear_aria")}
+                      onClear={() => {
+                        setVenue({ name: "", placeId: null, website: null })
+                        void saveFieldDirect({ venue_name: null, venue_place_id: null, venue_website: null })
+                      }}
+                    />
+                  </span>
+                ) : (locale === "nl" ? "Naam toevoegen" : "Add name")}
+              </div>
+            )}
+          </div>
+          )}
+
           {/* Location */}
           <div
             className={`spec-item-edit${editingSpecBar === "location" ? " editing" : ""}`}
@@ -6252,6 +6399,31 @@ export default function ListingEditorPage() {
                       </div>
                     )
                   })}
+                  {/* Sector — alleen voor admins: één actie om het project naar
+                      de andere sector te zetten (wonen ↔ arco public). De types
+                      hierboven volgen de sector, dus het type gaat leeg. */}
+                  {reviewerIsAdmin && projectId && (() => {
+                    const target = projectSector === "public" ? "residential" : "public"
+                    return (
+                      <div
+                        className="dd-row"
+                        style={{ borderTop: "1px solid #f0f0ee", marginTop: 4, color: "#6b6b68" }}
+                        onClick={async (e) => {
+                          e.stopPropagation()
+                          const previous = projectSector
+                          setProjectSector(target)
+                          setDetailsForm(prev => ({ ...prev, projectType: "", category: "" }))
+                          if (target === "public" && projectKind === "partial") { setProjectKind("project"); setPrimarySpaceId(null) }
+                          const res = await setProjectSectorAction({ projectId, sector: target })
+                          if (!res.success) { setProjectSector(previous); toast.error(res.error?.message ?? "Could not change the sector") }
+                          else toast.success(target === "public" ? "Project is nu public" : "Project is nu residential")
+                        }}
+                      >
+                        <span>{target === "public" ? "Maak public" : "Maak residential"}</span>
+                        <span aria-hidden style={{ fontSize: 12 }}>⇄</span>
+                      </div>
+                    )
+                  })()}
                 </div>
               </>
             )}
@@ -6292,9 +6464,9 @@ export default function ListingEditorPage() {
               <>
                 <div style={{ position: "fixed", inset: 0, zIndex: 10 }} onClick={e => { e.stopPropagation(); setEditingSpecBar(null) }} />
                 <div className="dd-panel">
-                  {publishOptions.scopes && (
+                  {(publishOptions.scopes || projectSector === "public") && (
                     <>
-                      {publishOptions.spaces.length > 0 && <div className="dd-group-label">{tSpecs("scope_group_work")}</div>}
+                      {publishOptions.spaces.length > 0 && projectSector !== "public" && <div className="dd-group-label">{tSpecs("scope_group_work")}</div>}
                       {SCOPE_OPTIONS.filter(opt => publishOptions.scopeSlugs.includes(opt.slug)).map(opt => (
                         <div
                           key={opt.slug}
@@ -6307,7 +6479,8 @@ export default function ListingEditorPage() {
                       ))}
                     </>
                   )}
-                  {publishOptions.spaces.length > 0 && (
+                  {/* Public kent geen ruimteprojecten. */}
+                  {publishOptions.spaces.length > 0 && projectSector !== "public" && (
                     <>
                       {publishOptions.scopes && <div className="dd-group-label">{tSpecs("scope_group_space")}</div>}
                       {publishOptions.spaces.map(sp => (
@@ -7743,35 +7916,6 @@ export default function ListingEditorPage() {
             sectie en eigen acties (brand-actions.ts), los van de credits
             hierboven: de eigenaar krijgt hem later door de guard te
             verruimen, niet door hier iets te verbouwen. */}
-        {/* Sector — alleen voor admins: wonen (arco) of arco public. De import
-            kiest hem; hier zet je hem recht als dat verkeerd ging. Type en
-            ruimtes volgen de sector. */}
-        {(isAdmin || viewerIsAdmin) && projectId && (
-          <section className="wrap" style={{ marginBottom: 40 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-              <span className="arco-eyebrow">Sector</span>
-              {(["residential", "public"] as const).map((sv) => (
-                <button
-                  key={sv}
-                  type="button"
-                  className="filter-pill"
-                  data-active={projectSector === sv ? "true" : undefined}
-                  style={{ fontSize: 13 }}
-                  onClick={async () => {
-                    if (projectSector === sv) return
-                    const previous = projectSector
-                    setProjectSector(sv)
-                    const res = await setProjectSectorAction({ projectId, sector: sv })
-                    if (!res.success) { setProjectSector(previous); toast.error(res.error?.message ?? "Could not change the sector") }
-                    else toast.success(sv === "public" ? "Arco Public — choose the type again" : "Arco — choose the type again")
-                  }}
-                >
-                  {sv === "public" ? "Arco Public" : "Arco"}
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
         {(isAdmin || viewerIsAdmin) && projectId && <ProjectBrandsEditor projectId={projectId} />}
 
       </div>

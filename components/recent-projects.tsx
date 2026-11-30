@@ -2,7 +2,8 @@
 
 import Image from "next/image"
 import { Link } from "@/i18n/navigation"
-import { useTranslations } from "next-intl"
+import { useEdition, useHomeTranslations } from "@/hooks/use-edition"
+import { editionHref } from "@/lib/edition"
 
 export interface RecentProject {
   id: string
@@ -49,7 +50,8 @@ function Card({ project, className }: { project: RecentProject; className?: stri
 }
 
 export function RecentProjects({ projects }: RecentProjectsProps) {
-  const t = useTranslations("home")
+  const t = useHomeTranslations()
+  const edition = useEdition()
   if (projects.length === 0) return null
 
   const p = projects.slice(0, 6)
@@ -59,7 +61,7 @@ export function RecentProjects({ projects }: RecentProjectsProps) {
       <div className="wrap">
         <div className="section-header">
           <h2 className="arco-section-title">{t("recent_projects")}</h2>
-          <Link href="/projects" className="view-all-link">
+          <Link href={editionHref(edition, "/projects")} className="view-all-link">
             <span className="arco-text-link-label">{t("view_all_projects")}</span>
             <span aria-hidden>→</span>
           </Link>

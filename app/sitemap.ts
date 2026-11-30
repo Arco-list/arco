@@ -1,5 +1,7 @@
 
-  import type { MetadataRoute } from "next"
+  import { fetchHiddenProjectIds } from "@/lib/seo/live-countries"
+import { LIVE_COUNTRY_NAMES } from "@/lib/countries"
+import type { MetadataRoute } from "next"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
 import { getSiteUrl } from "@/lib/utils"
 import { locales, defaultLocale } from "@/i18n/config"
@@ -61,7 +63,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // image entries. Google Images uses this as the canonical page-owns-
   // image signal, so photos appearing in Similar/More-from rails on
   // other pages don't get attributed to those pages.
-  const { data: projects } = await supabase
+  const { data: allProjects } = await supabase
     .from("projects")
     .select("id, slug, updated_at")
     .eq("status", "published")
@@ -71,6 +73,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .order("updated_at", { ascending: false })
     .limit(10000)
 
+  // Buitenlandse projecten en projecten van buitenlandse bureaus blijven uit
+  // de sitemap tot hun land live is (lib/seo/live-countries.ts).
+  const hiddenProjectIds = await fetchHiddenProjectIds(supabase)
+  const projects = (allProjects ?? []).filter((p) => !hiddenProjectIds.has(p.id))
   const publishedIds = (projects ?? []).map((p) => p.id).filter(Boolean)
   const photosByProject = new Map<string, string[]>()
   if (publishedIds.length > 0) {
@@ -130,6 +136,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // types in lib/supabase/types.ts are stale and only include
     // 'unlisted' | 'listed' | 'deactivated'. Regenerate types to remove.
     .in("status", ["listed", "prospected"] as ("listed" | "prospected")[] as never)
+    // Alleen bureaus uit live landen (lib/countries.ts).
+    .or(`country.is.null,country.in.(${LIVE_COUNTRY_NAMES.map((n) => `"${n}"`).join(",")})`)
     .not("slug", "is", null)
     .order("updated_at", { ascending: false })
     .limit(10000)

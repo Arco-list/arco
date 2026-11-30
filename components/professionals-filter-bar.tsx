@@ -98,6 +98,7 @@ export function ProfessionalsFilterBar() {
     selectedRegions,
     setSelectedRegions,
     regionCityMap,
+    selectedCountry,
   } = useProfessionalFilters()
   const locale = useLocale()
   const regionLabel = (r: string) => (PROVINCES[r] ? (locale === "nl" ? PROVINCES[r].nl : PROVINCES[r].en) : r)
@@ -162,11 +163,12 @@ export function ProfessionalsFilterBar() {
   // ── Filtered regions (provinces) ──
   const filteredRegions = useMemo(() => {
     const term = locationSearch.trim().toLowerCase()
-    const regions = Object.keys(regionCityMap)
+    // Provincies alleen in Nederland (of alle landen); de plaatsen volgen het land al.
+    const regions = selectedCountry === "NL" || selectedCountry === "ALL" ? Object.keys(regionCityMap) : []
     if (term.length === 0) return regions
     return regions.filter((r) => regionLabel(r).toLowerCase().includes(term) || r.toLowerCase().includes(term))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [regionCityMap, locationSearch, locale])
+  }, [regionCityMap, locationSearch, locale, selectedCountry])
 
   // ── Filtered cities ──
   const filteredCities = useMemo(() => {

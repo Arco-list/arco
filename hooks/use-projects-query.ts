@@ -121,7 +121,11 @@ export function useProjectsQuery({
     buildingYearRange,
     taxonomy,
     keyword,
+    sector,
   } = useFilters()
+  // Wonen leest project_search_documents, Arco Public de public tegenhanger
+  // (migratie 389) — dezelfde kolommen.
+  const docsView = (sector === "public" ? "project_public_documents" : "project_search_documents") as "project_search_documents"
 
   const locale = useLocale()
 
@@ -368,7 +372,7 @@ export function useProjectsQuery({
           // een tuinhuis hoeft geen foto onder "Tuinhuis" te hebben om
           // een tuinhuis te zijn. De kaart valt dan terug op de omslag.
           const { data: partialRows } = await supabase
-            .from("project_search_documents")
+            .from(docsView)
             .select("id")
             .eq("kind", "partial")
             .eq("primary_space_id", spaceId)
@@ -494,7 +498,7 @@ export function useProjectsQuery({
         // visit, so "Load more" continues one consistent sequence — and a
         // reload reshuffles.
         const idFiltered = await applyFilters(
-          supabase.from("project_search_documents").select("id, is_featured, project_type"),
+          supabase.from(docsView).select("id, is_featured, project_type"),
         )
         if (!idFiltered) return { data: [], total: 0 }
         const { data: idRows, error: idError } = await idFiltered.query.limit(1000)
@@ -520,7 +524,7 @@ export function useProjectsQuery({
           data = []
         } else {
           const { data: pageRows, error: pageError } = await supabase
-            .from("project_search_documents")
+            .from(docsView)
             .select("*")
             .in("id", pageIds)
           if (pageError) throw pageError
@@ -531,7 +535,7 @@ export function useProjectsQuery({
         }
       } else {
         let query: any = supabase
-          .from("project_search_documents")
+          .from(docsView)
           .select("*", { count: "exact" })
         query = applyProjectSort(query, sort)
         query = query.range(from, to)
@@ -624,7 +628,7 @@ export function useProjectsQuery({
         total: count ?? 0,
       }
     },
-    [effectivePageSize, filters, selectedSpace, locale, sort, shuffleSeed],
+    [effectivePageSize, filters, selectedSpace, locale, sort, shuffleSeed, docsView],
   )
 
   const fetchTypePhotoOverrides = useCallback(
@@ -876,7 +880,7 @@ export function useProjectsQuery({
           void (async () => {
             const supabase = getBrowserSupabaseClient()
             const { count } = await supabase
-              .from("project_search_documents")
+              .from(docsView)
               .select("id", { count: "exact", head: true })
               .eq("country_code" as never, "NL")
             if (typeof count === "number" && count > 0 && !ssrTotalCorrectedRef.current) {

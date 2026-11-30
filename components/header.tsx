@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { BrandLogo } from "@/components/brand/brand-logo"
 import { useCallback, useEffect, useRef, useState, useTransition, type FormEvent, type Dispatch, type SetStateAction, type RefObject } from "react";
 import Image from "next/image";
@@ -19,6 +20,8 @@ import { useLoginModal } from "@/contexts/login-modal-context";
 import { getUserCompaniesAction, switchCompanyAction } from "@/app/dashboard/company/actions";
 import { HeaderLanguageSwitcher } from "@/components/header-language-switcher";
 import { MegaMenuPanel, menuRows, useNavMenus, type MegaKey } from "@/components/header-mega-menu";
+import { ArcoPublicLockup } from "@/components/brand/arco-public-wordmark";
+import { editionOfPath, PUBLIC_HOME, PUBLIC_PROJECTS } from "@/lib/edition";
 import { MobileNavDrawer, type NavNode } from "@/components/mobile-nav-drawer";
 
 export interface NavLink {
@@ -109,9 +112,14 @@ function SearchOverlay({ searchQuery, setSearchQuery, inputRef, onSearch, onClos
 
   useEffect(() => { fetchResults(trimmedQuery); }, [trimmedQuery, fetchResults]);
 
-  return (
-    <div className="popup-overlay" style={{ alignItems: "flex-start", paddingTop: 80 }} onClick={onClose}>
-      <div className="popup-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
+  // Via een portal op <body>: de header is een eigen stapelcontext, waardoor
+  // zwevende knoppen van de pagina ("Toon op kaart") anders over het
+  // zoekvenster heen vielen. Op een telefoon is zoeken een volledig scherm
+  // (.search-overlay in globals.css), geen sheet die bovenaan hangt.
+  if (typeof document === "undefined") return null
+  return createPortal(
+    <div className="popup-overlay search-overlay" onClick={onClose}>
+      <div className="popup-card search-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
         {/* Header */}
         <div className="popup-header">
           <h3 className="arco-section-title">Search</h3>
@@ -139,7 +147,7 @@ function SearchOverlay({ searchQuery, setSearchQuery, inputRef, onSearch, onClos
 
         {/* Results */}
         {trimmedQuery.length >= 2 && (
-          <div style={{ maxHeight: "50vh", overflowY: "auto", marginTop: 16 }}>
+          <div className="search-results" style={{ overflowY: "auto", marginTop: 16 }}>
             {isLoading && !hasResults && (
               <p className="text-xs text-[#a1a1a0] py-2">Searching…</p>
             )}
@@ -211,6 +219,8 @@ function SearchOverlay({ searchQuery, setSearchQuery, inputRef, onSearch, onClos
         )}
       </div>
     </div>
+    ,
+    document.body,
   );
 }
 
@@ -222,6 +232,8 @@ export function Header({ transparent = false, maxWidth = "max-w-[1800px]", navLi
   // Professionals, een projectpagina bij Projecten, /brands bij Producten.
   // usePathname geeft het pad mét taal; die halen we eraf.
   const sectionPath = (pathname ?? "").replace(/^\/(nl|en)(?=\/|$)/, "") || "/";
+  // Arco of Arco Public (lib/edition): logo, menu's en de projectenlink.
+  const edition = editionOfPath(pathname);
   const isSection = (href: string) => {
     const base = href.split("?")[0];
     if (base === "/") return sectionPath === "/";
@@ -238,7 +250,7 @@ export function Header({ transparent = false, maxWidth = "max-w-[1800px]", navLi
   const { openLoginModal } = useLoginModal();
 
   const defaultNavLinks: NavItem[] = [
-    { href: "/projects", label: t("projects"), mega: "projects" },
+    { href: edition === "public" ? PUBLIC_PROJECTS : "/projects", label: t("projects"), mega: "projects" },
     { href: "/professionals", label: t("professionals"), mega: "professionals" },
   ];
   let resolvedNavLinks = navLinks ?? defaultNavLinks;
@@ -424,7 +436,7 @@ export function Header({ transparent = false, maxWidth = "max-w-[1800px]", navLi
   // bij Inloggen bent.
   const [openMobileMega, setOpenMobileMega] = useState<string | null>(null);
   const navLocale = useLocale();
-  const { menus: navMenus, failed: navMenusFailed } = useNavMenus(navLocale, megaWanted);
+  const { menus: navMenus, failed: navMenusFailed } = useNavMenus(navLocale, megaWanted, edition);
   // Het menu alvast ophalen zodra de pagina rust: één kleine, gecachete
   // vraag per sessie, en de eerste hover toont dan inhoud in plaats van
   // een skelet. Alleen op apparaten met een muis — op touch is er geen
@@ -605,7 +617,20 @@ export function Header({ transparent = false, maxWidth = "max-w-[1800px]", navLi
                 footer={!isLoggedIn || companies.length === 0 ? [{ key: "list", label: t("list_with_us"), href: "/businesses/architects" }] : []}
               />
 
-              <Link href="/">
+              <Link href={edition === "public" ? PUBLIC_HOME : "/"}>
+                {edition === "public" ? (
+                  // Arco Public: het logo met "public" erachter, op dezelfde
+                  // maat als het Arco-logo (48px breed = 13,2px hoog).
+                  <ArcoPublicLockup
+                    height={48 * 191 / 693}
+                    logoSrc="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/Arco%20Logo%20Large%20%281%29-DDrzilvIhjI3lRfCVwKO1XpAs6LDc6.svg"
+                    logoFilter={isLightHeader ? "brightness(0) invert(1)" : "brightness(0)"}
+                    // "public" in het grijs van het merk (/admin/brand); op
+                    // het witte logo boven de hero een lichtere, doorschijnende tint.
+                    color={isLightHeader ? "#ffffff" : "#6b6b68"}
+                    wordOpacity={isLightHeader ? 0.62 : undefined}
+                  />
+                ) : (
                 <img
                   src={
                     isLightHeader
@@ -618,6 +643,7 @@ export function Header({ transparent = false, maxWidth = "max-w-[1800px]", navLi
                     filter: isLightHeader ? 'brightness(0) invert(1)' : 'brightness(0)'
                   }}
                 />
+                )}
               </Link>
               <div className="hidden items-center gap-6 md:flex">
                 {resolvedNavLinks.map((item) => {

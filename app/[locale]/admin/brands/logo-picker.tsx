@@ -7,19 +7,34 @@ import { toast } from "sonner"
 import type { LogoCandidate } from "@/lib/brands/find-logo"
 import { findBrandLogoCandidates, setBrandLogoFromCandidate } from "./logo-actions"
 
+type LogoActions = {
+  find: (id: string) => Promise<{ candidates: LogoCandidate[] } | { error: string }>
+  save: (id: string, candidate: Pick<LogoCandidate, "url" | "svg">) => Promise<{ url: string } | { error: string }>
+}
+
 /**
- * "Find logo": de logokandidaten van de website van het merk naast elkaar,
- * op dezelfde lichte schijf als in de tabel, zodat je ziet hoe het eruit
- * komt te zien. Klik er één aan om hem op te slaan.
+ * "Find logo": de logokandidaten van de website naast elkaar, op dezelfde
+ * lichte schijf als in de tabel, zodat je ziet hoe het eruit komt te zien.
+ * Klik er één aan om hem op te slaan. Voor merken (standaard) en voor
+ * bedrijven (admin/companies/logo-actions): `actions` en `noun`.
  */
-export function LogoPicker({ brand, onClose, onSaved }: { brand: { id: string; name: string }; onClose: () => void; onSaved: (url: string) => void }) {
+export function LogoPicker({ brand, onClose, onSaved, actions, noun = "brand" }: {
+  brand: { id: string; name: string }
+  onClose: () => void
+  onSaved: (url: string) => void
+  actions?: LogoActions
+  /** "brand" of "company", voor de teksten. */
+  noun?: string
+}) {
+  const find = actions?.find ?? findBrandLogoCandidates
+  const save = actions?.save ?? setBrandLogoFromCandidate
   const [candidates, setCandidates] = useState<LogoCandidate[] | null>(null)
   const [broken, setBroken] = useState<Set<number>>(new Set())
   const [saving, setSaving] = useState<number | null>(null)
 
   useEffect(() => {
     let alive = true
-    void findBrandLogoCandidates(brand.id).then((res) => {
+    void find(brand.id).then((res) => {
       if (!alive) return
       if ("error" in res) { toast.error(res.error); onClose(); return }
       setCandidates(res.candidates)
@@ -32,7 +47,7 @@ export function LogoPicker({ brand, onClose, onSaved }: { brand: { id: string; n
     const c = candidates?.[i]
     if (!c) return
     setSaving(i)
-    const res = await setBrandLogoFromCandidate(brand.id, { url: c.url, svg: c.svg })
+    const res = await save(brand.id, { url: c.url, svg: c.svg })
     setSaving(null)
     if ("error" in res) { toast.error(res.error); return }
     toast.success(`Logo saved for ${brand.name}`)
@@ -49,12 +64,12 @@ export function LogoPicker({ brand, onClose, onSaved }: { brand: { id: string; n
           <button type="button" className="popup-close" onClick={onClose} aria-label="Close" disabled={saving != null}><X size={18} /></button>
         </div>
         {candidates == null ? (
-          <p className="text-sm text-[#6b6b68]" style={{ padding: "24px 0" }}>Looking on the brand&apos;s website…</p>
+          <p className="text-sm text-[#6b6b68]" style={{ padding: "24px 0" }}>Looking on the {noun}&apos;s website…</p>
         ) : shown.length === 0 ? (
           <p className="text-sm text-[#6b6b68]" style={{ padding: "24px 0" }}>No logo found on the website. Upload one by clicking the logo.</p>
         ) : (
           <>
-            <p className="text-xs text-[#6b6b68]" style={{ margin: "0 0 16px" }}>Found on the brand&apos;s website. Click the one to use.</p>
+            <p className="text-xs text-[#6b6b68]" style={{ margin: "0 0 16px" }}>Found on the {noun}&apos;s website. Click the one to use.</p>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 12 }}>
               {shown.map(({ c, i }) => (
                 <button

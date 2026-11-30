@@ -66,6 +66,8 @@ export type ProjectCandidate = {
   country: string | null
   /** Buiten het land van het bedrijf; null als een van beide onbekend is. */
   abroad: boolean | null
+  /** Het beeld: een foto, een render, of onbekend / nog niet bekeken (migratie 388). */
+  imagery: "photo" | "render" | "unknown" | null
   /** found: nieuw · chosen: wacht op de import · imported · failed */
   status: "found" | "chosen" | "imported" | "failed"
   error: string | null
@@ -77,7 +79,7 @@ export async function listProjectCandidates(companyId: string): Promise<{ candid
   const sb = createServiceRoleSupabaseClient() as any
   const [{ data }, { data: company }] = await Promise.all([
     sb.from("company_project_candidates")
-      .select("id, title, url, image_url, source_image_url, location, kind, country, status, error")
+      .select("id, title, url, image_url, source_image_url, location, kind, country, imagery, status, error")
       .eq("company_id", companyId).order("created_at"),
     sb.from("companies").select("country").eq("id", companyId).maybeSingle(),
   ])
@@ -86,7 +88,7 @@ export async function listProjectCandidates(companyId: string): Promise<{ candid
     candidates: ((data ?? []) as any[]).map((r) => ({
       id: r.id, title: r.title, url: r.url, imageUrl: r.image_url ?? r.source_image_url ?? null,
       location: r.location ?? null, kind: r.kind ?? null, country: r.country ?? null,
-      abroad: home && r.country ? r.country !== home : null, status: r.status, error: r.error ?? null,
+      abroad: home && r.country ? r.country !== home : null, imagery: r.imagery ?? null, status: r.status, error: r.error ?? null,
     })),
   }
 }
@@ -104,6 +106,8 @@ export async function chooseProjectCandidates(companyId: string, candidateIds: s
   const { data: rows, error } = await sb.from("company_project_candidates")
     .update({ status: "chosen", error: null })
     .eq("company_id", companyId).in("id", candidateIds).in("status", ["found", "failed"])
+    // Renders niet (migratie 388): Arco toont gebouwd werk.
+    .or("imagery.is.null,imagery.neq.render")
     .select("id")
   if (error) return { error: error.message }
   const ids = ((rows ?? []) as Array<{ id: string }>).map((r) => r.id)

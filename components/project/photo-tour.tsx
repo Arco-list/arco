@@ -640,7 +640,14 @@ export function PhotoTour({ photos, spaces = [] }: PhotoTourProps) {
                   alt={photo.alt_text ?? photo.caption ?? 'Project photo'}
                   fill
                   className="photo-cell-img"
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                  // De echte breedte van deze cel: op desktop en tablet
+                  // col van de 6 kolommen, op een telefoon m.col van de 2.
+                  // Eerst stond hier vast 33vw, terwijl een cel de halve of
+                  // hele breedte kan nemen: de browser haalde dan een te
+                  // kleine versie op en rekte die op — zachter dan in de
+                  // lightbox.
+                  sizes={`(max-width: 640px) ${Math.round((m.col / 2) * 100)}vw, ${Math.round((col / 6) * 100)}vw`}
+                  quality={85}
                   onLoadingComplete={(img) => {
                     if ((!photo.width || !photo.height) && img.naturalWidth && img.naturalHeight) {
                       handleImgLoaded(photo.id, img.naturalWidth, img.naturalHeight)

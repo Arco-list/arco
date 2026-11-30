@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { Link } from "@/i18n/navigation"
 
 import type { NavMenu, NavMenus } from "@/lib/nav-menu"
+import type { Edition } from "@/lib/edition"
 
 export type MegaKey = "projects" | "professionals" | "products"
 
@@ -17,22 +18,24 @@ export type MegaKey = "projects" | "professionals" | "products"
  * het menu nooit opent.
  */
 
-let cache: Promise<NavMenus> | null = null
-let cachedLocale: string | null = null
+// Per taal en editie (Arco of Arco Public, lib/edition) één vraag.
+const cache = new Map<string, Promise<NavMenus>>()
 
-function loadNavMenus(locale: string): Promise<NavMenus> {
-  if (cache && cachedLocale === locale) return cache
-  cachedLocale = locale
-  cache = fetch(`/api/nav-menu?locale=${encodeURIComponent(locale)}`)
+function loadNavMenus(locale: string, edition: Edition): Promise<NavMenus> {
+  const key = `${edition}:${locale}`
+  const hit = cache.get(key)
+  if (hit) return hit
+  const editionParam = edition === "public" ? "&edition=public" : ""
+  const value = fetch(`/api/nav-menu?locale=${encodeURIComponent(locale)}${editionParam}`)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .catch((err) => {
       // Niet blijven plakken op een mislukte vraag — de volgende keer
       // uitklappen probeert het opnieuw.
-      cache = null
-      cachedLocale = null
+      cache.delete(key)
       throw err
     })
-  return cache
+  cache.set(key, value)
+  return value
 }
 
 /**
@@ -43,13 +46,15 @@ function loadNavMenus(locale: string): Promise<NavMenus> {
  * openstaat. Nu valt de header terug op de twee gewone links die hij
  * vóór dit menu ook was.
  */
-export function useNavMenus(locale: string, enabled: boolean): { menus: NavMenus | null; failed: boolean } {
+export function useNavMenus(locale: string, enabled: boolean, edition: Edition = "arco"): { menus: NavMenus | null; failed: boolean } {
   const [menus, setMenus] = useState<NavMenus | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     if (!enabled) return
     let alive = true
-    loadNavMenus(locale)
+    setMenus(null)
+    setFailed(false)
+    loadNavMenus(locale, edition)
       .then((m) => {
         if (!alive) return
         // Lege kolommen = de route's noodantwoord. Even onbruikbaar als
@@ -60,7 +65,7 @@ export function useNavMenus(locale: string, enabled: boolean): { menus: NavMenus
       })
       .catch(() => { if (alive) setFailed(true) })
     return () => { alive = false }
-  }, [locale, enabled])
+  }, [locale, enabled, edition])
   return { menus, failed }
 }
 

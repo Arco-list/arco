@@ -972,14 +972,37 @@ export async function setProjectSectorAction(input: { projectId: string; sector:
   const { error } = await assertAdmin()
   if (error) return createErrorResponse('AUTH', error.message, {}, 'admin-projects-sector')
   const service = createServiceRoleSupabaseClient() as any
-  const { data: current } = await service.from("projects").select("sector").eq("id", parsed.data.projectId).maybeSingle()
+  const { data: current } = await service.from("projects").select("sector, project_type_category_id, type:categories!projects_project_type_category_id_fkey(sector)").eq("id", parsed.data.projectId).maybeSingle()
   if (!current) return createErrorResponse('DATABASE', 'Project not found', { projectId: parsed.data.projectId }, 'admin-projects-sector')
   if (current.sector !== parsed.data.sector) {
+    // Het type van de oude sector is geen hoofdcategorie meer. Alleen die
+    // van de andere sector: kiest de admin intussen al een type van de
+    // nieuwe sector (de editor slaat dat direct op), dan blijft dat staan.
+    const { data: primaries } = await service.from("project_categories")
+      .select("category_id, categories(sector)")
+      .eq("project_id", parsed.data.projectId).eq("is_primary", true)
+    const stale = ((primaries ?? []) as Array<{ category_id: string; categories: { sector: string | null } | null }>)
+      .filter((r) => r.categories?.sector !== parsed.data.sector && r.categories?.sector !== "both")
+      .map((r) => r.category_id)
+    if (stale.length > 0) {
+      await service.from("project_categories").update({ is_primary: false })
+        .eq("project_id", parsed.data.projectId).in("category_id", stale)
+    }
+    // Public kent geen ruimteprojecten: een deelproject wordt een gewoon project.
     const { error: updateError } = await service.from("projects")
-      .update({ sector: parsed.data.sector, building_type: null, project_type_category_id: null })
+      .update({
+        sector: parsed.data.sector, building_type: null,
+        ...(parsed.data.sector === "public" ? { kind: "project", primary_space_id: null } : {}),
+      })
       .eq("id", parsed.data.projectId)
     if (updateError) return createErrorResponse('DATABASE', updateError.message, { projectId: parsed.data.projectId }, 'admin-projects-sector')
-    await service.from("project_categories").update({ is_primary: false }).eq("project_id", parsed.data.projectId).eq("is_primary", true)
+    // Het type alleen leegmaken als het nog het oude is: voorwaardelijk op
+    // die waarde, zodat een type dat de admin intussen koos blijft staan.
+    const typeSector = (current as any).type?.sector as string | null | undefined
+    if (current.project_type_category_id && typeSector !== parsed.data.sector && typeSector !== "both") {
+      await service.from("projects").update({ project_type_category_id: null })
+        .eq("id", parsed.data.projectId).eq("project_type_category_id", current.project_type_category_id)
+    }
     try { await service.rpc("refresh_all_materialized_views") } catch { /* de volgende verversing pakt het op */ }
   }
   revalidatePath("/projects")

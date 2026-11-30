@@ -83,6 +83,18 @@
     "for_professionals_body": "Get credited on real projects by the architects you work with. Build your reputation through built work, not promotion.",
     "learn_more": "Learn more"
   },
+  "public_home": {
+    "hero_line1": "Exceptional places.",
+    "hero_eyebrow": "HOTELS · HOSPITALITY · RETAIL · OFFICES · WELLNESS · CULTURE",
+    "positioning_title": "The network behind the places where we gather.",
+    "positioning_body": "Arco Public shows built hotels, restaurants, shops, offices, wellness and cultural buildings — published by the architects who designed them, with the creators and brands who worked on them. For clients and developers looking for a team that has already proven what it can do.",
+    "published_work": "Project types",
+    "featured_architects": "Featured companies",
+    "how_arco_works": "How Arco Public works",
+    "feature_1_body": "Filter by type, space and place. Everything you find has been built and professionally photographed — real hotels, restaurants and offices, not renders.",
+    "feature_2_body": "Every project lists the parties involved, from interior designer to contractor, credited by the architect who worked with them.",
+    "footer_tagline": "The network behind the places where we gather."
+  },
   "spaces": {
     "all": "All",
     "kitchen": "Kitchen",
@@ -584,6 +596,9 @@
     "office_location": "Office location",
     "website": "Website",
     "featured_projects": "Completed projects",
+    "projects_filter_all": "All",
+    "projects_filter_residential": "Residential",
+    "projects_filter_public": "Public",
     "photographed_projects": "Photographed projects",
     "established": "Established",
     "active_since": "Active since",

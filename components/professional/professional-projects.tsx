@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { getTranslations } from "next-intl/server"
 
-import { ProfessionalProjectCard } from "./professional-project-card"
+import { ProfessionalProjectsGrid } from "./professional-projects-grid"
 
 // Match the actual ProfessionalProjectSummary type
 interface Project {
@@ -12,6 +12,7 @@ interface Project {
   projectYear: number | null
   projectType: string | null
   image: string | null
+  sector?: "residential" | "public"
 }
 
 interface ProfessionalProjectsProps {
@@ -43,11 +44,7 @@ export async function ProfessionalProjects({ projects, heading }: ProfessionalPr
         </div>
 
         {hasImages ? (
-          <div className="discover-grid">
-            {displayProjects.map((project) => (
-              <ProfessionalProjectCard key={project.id} project={project} />
-            ))}
-          </div>
+          <ProfessionalProjectsGrid projects={displayProjects} />
         ) : (
           <div className="projects-list">
             {displayProjects.map((project) => {

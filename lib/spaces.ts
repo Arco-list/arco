@@ -1,3 +1,5 @@
+import { PUBLIC_SPACE_ORDER } from "@/lib/sector"
+
 /**
  * Canonical list of spaces (rooms/zones) for tagging project photos.
  * Single source of truth — used by photo tour, discover filters, and API auto-tagging.
@@ -43,3 +45,13 @@ export const SPACES: Space[] = [
   { slug: "other",       name: "Other",       iconKey: "other" },
 ]
 
+
+/**
+ * De volgorde van de ruimtes in de fototour, per sector: wonen volgens
+ * SPACE_SLUGS, public volgens PUBLIC_SPACE_ORDER (gebouw, de ruimtes van de
+ * zes types, buiten). "other" altijd achteraan.
+ */
+export function spaceOrderFor(sector: string | null | undefined): string[] {
+  if (sector === "public") return [...PUBLIC_SPACE_ORDER, "other"]
+  return [...SPACE_SLUGS]
+}

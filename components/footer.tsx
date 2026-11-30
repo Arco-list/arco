@@ -2,11 +2,13 @@
 
 import { useState, type ReactNode } from "react"
 import { ChevronDown } from "lucide-react"
-import { Link } from "@/i18n/navigation"
+import { Link, usePathname } from "@/i18n/navigation"
 import Image from "next/image"
 import { useTranslations } from "next-intl"
 import { LanguageSwitcher } from "@/components/language-switcher"
 import { useAuth } from "@/contexts/auth-context"
+import { ArcoPublicLockup } from "@/components/brand/arco-public-wordmark"
+import { editionOfPath, PUBLIC_HOME, PUBLIC_PROJECTS } from "@/lib/edition"
 
 /**
  * Een kolom in de footer. Op desktop een kop met de links eronder; op een
@@ -26,6 +28,23 @@ function FooterColumn({ title, children }: { title: string; children: ReactNode 
   )
 }
 
+/**
+ * Wissel tussen de twee edities: Arco (wonen) en Arco Public. Staat naast
+ * de taal, want het is dezelfde soort keuze: welke versie van de site.
+ * Voorlopig alleen voor admins, zolang /public niet open is.
+ */
+function EditionSwitch() {
+  const isPublic = editionOfPath(usePathname()) === "public"
+  const item = (active: boolean) => (active ? "footer-edition active" : "footer-edition")
+  return (
+    <nav aria-label="Arco edition" className="footer-edition-switch">
+      <Link href="/" className={item(!isPublic)} aria-current={!isPublic ? "page" : undefined}>Arco</Link>
+      <span aria-hidden className="footer-edition-sep">·</span>
+      <Link href={PUBLIC_HOME} className={item(isPublic)} aria-current={isPublic ? "page" : undefined}>Arco Public</Link>
+    </nav>
+  )
+}
+
 export function Footer() {
   const t = useTranslations("footer")
   const tn = useTranslations("nav")
@@ -33,6 +52,9 @@ export function Footer() {
   // user_types check the header uses for its admin-only nav items.
   const { profile } = useAuth()
   const hasAdminRole = (profile?.user_types as string[] | null)?.includes("admin") ?? false
+  // Arco Public (lib/edition): eigen logo, pay-off en projectenlink.
+  const isPublic = editionOfPath(usePathname()) === "public"
+  const tp = useTranslations("public_home")
 
   return (
     <>
@@ -45,6 +67,12 @@ export function Footer() {
         .footer-col-toggle { display: flex; align-items: center; justify-content: space-between; margin: 0 0 6px; padding: 0; background: none; border: 0; text-align: left; cursor: default; }
         .footer-col-chevron { display: none; }
         .footer-bottom-flex { display: flex; justify-content: space-between; align-items: center; }
+        .footer-bottom-right { display: flex; align-items: center; gap: 20px; }
+        .footer-edition-switch { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 1.5; }
+        .footer-edition { color: #888886; text-decoration: none; transition: color 0.15s ease; }
+        .footer-edition:hover { color: #FAFAF9; }
+        .footer-edition.active { color: #FAFAF9; }
+        .footer-edition-sep { color: #5a5a58; }
         @media (max-width: 768px) {
           .footer-top-grid { grid-template-columns: 1fr !important; gap: 32px !important; }
           /* Telefoon: elke kolom een uitklapbare rij met een lijn eronder. */
@@ -56,6 +84,9 @@ export function Footer() {
           .footer-col-links { display: none; padding-bottom: 20px; gap: 12px; }
           .footer-col[data-open="true"] .footer-col-links { display: flex; }
           .footer-bottom-flex { gap: 12px; }
+          /* Met de editiewissel: wissel en taal boven, copyright eronder. */
+          .footer-bottom-flex.has-edition { flex-direction: column-reverse; align-items: flex-start; }
+          .footer-bottom-flex.has-edition .footer-bottom-right { width: 100%; justify-content: space-between; }
         }
 
       `}</style>
@@ -66,16 +97,22 @@ export function Footer() {
           <div className="footer-top-grid">
             <div>
               <div className="mb-5">
-                <Image src="/images/arco-logo-white.svg" alt="Arco" width={48} height={17} className="h-auto w-[48px]" />
+                {isPublic ? (
+                  <Link href={PUBLIC_HOME} aria-label="Arco Public">
+                    <ArcoPublicLockup height={48 * 50 / 180} logoSrc="/images/arco-logo-white.svg" color="#888886" />
+                  </Link>
+                ) : (
+                  <Image src="/images/arco-logo-white.svg" alt="Arco" width={48} height={17} className="h-auto w-[48px]" />
+                )}
               </div>
               <p className="footer-meta max-w-[220px] leading-relaxed">
-                {t("tagline")}
+                {isPublic ? tp("footer_tagline") : t("tagline")}
               </p>
             </div>
 
             <div className="footer-links-grid">
               <FooterColumn title={t("discover")}>
-                <Link href="/projects" className="footer-link">{tn("projects")}</Link>
+                <Link href={isPublic ? PUBLIC_PROJECTS : "/projects"} className="footer-link">{tn("projects")}</Link>
                 <Link href="/professionals" className="footer-link">{tn("professionals")}</Link>
                 {/* Producten, merken en showrooms: alleen voor admins zolang
                     de productlaag niet publiek is. */}
@@ -106,11 +143,14 @@ export function Footer() {
             </div>
           </div>
 
-          <div className="footer-bottom-flex">
+          <div className={hasAdminRole ? "footer-bottom-flex has-edition" : "footer-bottom-flex"}>
             <span className="footer-meta">
               {t("copyright", { year: new Date().getFullYear() })}
             </span>
-            <LanguageSwitcher />
+            <div className="footer-bottom-right">
+              {hasAdminRole && <EditionSwitch />}
+              <LanguageSwitcher />
+            </div>
           </div>
 
         </div>

@@ -83,6 +83,18 @@
     "for_professionals_body": "Word vermeld op echte projecten door de architecten waarmee je werkt. Bouw je reputatie op door gebouwd werk, niet door promotie.",
     "learn_more": "Meer informatie"
   },
+  "public_home": {
+    "hero_line1": "Uitzonderlijke plekken.",
+    "hero_eyebrow": "HOTELS · HORECA · WINKELS · KANTOREN · WELLNESS · CULTUUR",
+    "positioning_title": "Het netwerk achter de plekken waar we samenkomen.",
+    "positioning_body": "Arco Public toont gerealiseerde hotels, restaurants, winkels, kantoren, wellness en culturele gebouwen — gepubliceerd door de architecten die ze ontwierpen, met de vakmensen en merken die eraan meewerkten. Voor opdrachtgevers en ontwikkelaars die een team zoeken dat al bewezen heeft wat het kan.",
+    "published_work": "Projecttypes",
+    "featured_architects": "Uitgelichte bedrijven",
+    "how_arco_works": "Hoe Arco Public werkt",
+    "feature_1_body": "Filter op type, ruimte en plaats. Alles wat je vindt is gebouwd en professioneel gefotografeerd — echte hotels, restaurants en kantoren, geen renders.",
+    "feature_2_body": "Bij elk project staan de betrokken partijen, van interieurarchitect tot aannemer, vermeld door de architect die met ze samenwerkte.",
+    "footer_tagline": "Het netwerk achter de plekken waar we samenkomen."
+  },
   "spaces": {
     "all": "Alles",
     "kitchen": "Keuken",
@@ -584,6 +596,9 @@
     "office_location": "Kantoorlocatie",
     "website": "Website",
     "featured_projects": "Gerealiseerde projecten",
+    "projects_filter_all": "Alles",
+    "projects_filter_residential": "Wonen",
+    "projects_filter_public": "Public",
     "photographed_projects": "Gefotografeerde projecten",
     "established": "Opgericht",
     "active_since": "Actief sinds",

@@ -1,5 +1,9 @@
 "use client"
 
+import { countryCodeOfName, isLiveCountryCode, LIVE_COUNTRY_MIN_COMPANIES } from "@/lib/countries"
+import { useAuth } from "@/contexts/auth-context"
+import { isAdminUser } from "@/lib/auth-utils"
+import { getBrowserSupabaseClient } from "@/lib/supabase/browser"
 import {
   createContext,
   useCallback,
@@ -198,6 +202,13 @@ interface ProfessionalFilterContextValue extends ProfessionalFilterState {
   clearAllFilters: () => void
   removeFilter: (type: string, value: string) => void
   hasActiveFilters: () => boolean
+  /** Land (ISO-code), standaard "NL"; "ALL" = alle landen (alleen admins). */
+  selectedCountry: string
+  setSelectedCountry: (code: string) => void
+  /** De landen die deze bezoeker kan kiezen: Nederland, plus elk land met
+   *  minstens LIVE_COUNTRY_MIN_COMPANIES bedrijven; admins elk land. */
+  visibleCountries: Array<{ code: string; companies: number }>
+  viewerIsAdmin: boolean
   taxonomy: ReturnType<typeof useProfessionalTaxonomy>
   taxonomyLabelMap: Map<string, string>
   cities: string[]
@@ -248,16 +259,66 @@ function ProfessionalFilterProviderInner({ children, hubs = [], hubSlug }: { chi
   )
   const { selectedCategories, selectedServices, selectedCities, selectedRegions, keyword, sortBy } = state
 
+  // ── Land (migratie 391) ─────────────────────────────────────────────
+  // Standaard Nederland; een hubpagina is altijd Nederland. Uit ?country=.
+  const [selectedCountry, setCountryState] = useState<string>(() => {
+    const raw = (initialSearchParams.get("country") ?? "").toUpperCase()
+    if (activeHub || !raw) return "NL"
+    return raw === "ALL" ? "ALL" : /^[A-Z]{2}$/.test(raw) ? raw : "NL"
+  })
+  const setSelectedCountry = useCallback((code: string) => {
+    setCountryState(code)
+    // Provincies en plaatsen horen bij het vorige land.
+    dispatch({ type: "SET_REGIONS", payload: [] })
+    dispatch({ type: "SET_CITIES", payload: [] })
+  }, [])
+  const { profile } = useAuth()
+  const viewerIsAdmin = (() => {
+    const pr = profile as { user_types?: string[] | null; admin_role?: string | null } | null
+    return isAdminUser(pr?.user_types, pr?.admin_role)
+  })()
+  const [countryCounts, setCountryCounts] = useState<Array<{ code: string; companies: number }>>([])
+  useEffect(() => {
+    let alive = true
+    void (getBrowserSupabaseClient() as any).rpc("get_professional_countries").then(({ data }: { data: Array<{ country: string; companies: number }> | null }) => {
+      if (!alive || !Array.isArray(data)) return
+      const byCode = new Map<string, number>()
+      for (const r of data) {
+        const code = countryCodeOfName(r.country)
+        if (code) byCode.set(code, (byCode.get(code) ?? 0) + r.companies)
+      }
+      setCountryCounts(Array.from(byCode.entries()).map(([code, companies]) => ({ code, companies })))
+    })
+    return () => { alive = false }
+  }, [])
+  const visibleCountries = useMemo(() => {
+    const counts = new Map<string, number>([["NL", 0]])
+    for (const c of countryCounts) counts.set(c.code, c.companies)
+    return Array.from(counts.entries())
+      // Bezoekers: alleen landen die live zijn (lib/countries.ts) én boven de drempel.
+      .filter(([code, n]) => code === "NL" || (viewerIsAdmin ? n > 0 : isLiveCountryCode(code) && n >= LIVE_COUNTRY_MIN_COMPANIES))
+      .sort((a, b) => (a[0] === "NL" ? -1 : b[0] === "NL" ? 1 : b[1] - a[1]))
+      .map(([code, companies]) => ({ code, companies }))
+  }, [countryCounts, viewerIsAdmin])
+  // Een land dat (nog) niet live is, of "alle landen" voor een bezoeker: terug naar Nederland.
+  useEffect(() => {
+    if (countryCounts.length === 0 || selectedCountry === "NL") return
+    const allowed = selectedCountry === "ALL" ? viewerIsAdmin : visibleCountries.some((c) => c.code === selectedCountry)
+    if (!allowed) setCountryState("NL")
+  }, [countryCounts.length, selectedCountry, visibleCountries, viewerIsAdmin])
+
   // Extract unique cities from location facets
   const cities = useMemo(() => {
     const citySet = new Set<string>()
     taxonomy.locationFacets.forEach((facet) => {
+      // Alleen plaatsen van het gekozen land (alle landen: alles).
+      if (selectedCountry !== "ALL" && (countryCodeOfName(facet.country) ?? "NL") !== selectedCountry) return
       if (facet.city) {
         citySet.add(facet.city)
       }
     })
     return Array.from(citySet).sort((a, b) => a.localeCompare(b))
-  }, [taxonomy.locationFacets])
+  }, [taxonomy.locationFacets, selectedCountry])
 
   // Province -> member cities, from the same facets that feed the city
   // list. Mirrors the projects regionCityMap contract.
@@ -420,6 +481,7 @@ function ProfessionalFilterProviderInner({ children, hubs = [], hubSlug }: { chi
     if (keyword.trim().length > 0) {
       params.set("search", keyword.trim())
     }
+    if (selectedCountry !== "NL") params.set("country", selectedCountry.toLowerCase())
 
     // ── Hub URL mapping — exactly one preset -> /professionals/{slug}.
     // NB: usePathname/useSearchParams do NOT observe our own shallow
@@ -439,6 +501,8 @@ function ProfessionalFilterProviderInner({ children, hubs = [], hubSlug }: { chi
       selectedRegions.length === regions &&
       selectedServices.length === services &&
       selectedCategories.length === cats &&
+      // Hubs zijn Nederlandse pagina's.
+      selectedCountry === "NL" &&
       keyword.trim().length === 0
     const svcTokens = mapIdsToTokens(selectedServices, serviceTokenMaps)
     const catTokens = mapIdsToTokens(selectedCategories, categoryTokenMaps)
@@ -500,6 +564,7 @@ function ProfessionalFilterProviderInner({ children, hubs = [], hubSlug }: { chi
     pathname,
     hubs,
     searchParams,
+    selectedCountry,
   ])
 
   useEffect(() => {
@@ -591,6 +656,10 @@ function ProfessionalFilterProviderInner({ children, hubs = [], hubSlug }: { chi
       taxonomyLabelMap,
       cities,
       regionCityMap,
+      selectedCountry,
+      setSelectedCountry,
+      visibleCountries,
+      viewerIsAdmin,
     }),
     [
       clearAllFilters,
@@ -612,6 +681,10 @@ function ProfessionalFilterProviderInner({ children, hubs = [], hubSlug }: { chi
       taxonomy,
       taxonomyLabelMap,
       regionCityMap,
+      selectedCountry,
+      setSelectedCountry,
+      visibleCountries,
+      viewerIsAdmin,
     ],
   )
 

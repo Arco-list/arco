@@ -24,7 +24,7 @@ import type { AdminBrandCategory, AdminBrandRow } from "./page"
 import { startCollectionInventory } from "./collection-actions"
 import { CollectionPicker } from "./collection-picker"
 import { LogoPicker } from "./logo-picker"
-import { findMissingLogos } from "./logo-actions"
+import { CountryFilter, FILTER_CHILD_ROW, FILTER_GROUP_ROW } from "@/components/admin/country-filter"
 import { ALL_STATUSES, STATUS_DESC, STATUS_DOT, STATUS_LABEL, type BrandStatus } from "./status"
 import { BrandLogo } from "@/components/brand/brand-logo"
 import { normalizeDomain } from "@/lib/products/domain"
@@ -157,29 +157,6 @@ export function BrandsClient({ initialBrands, categoryTree = [] }: { initialBran
   const [pickerBrand, setPickerBrand] = useState<{ id: string; name: string } | null>(null)
   // Logo's van de website: per merk kiezen, of alle ontbrekende in één keer.
   const [logoBrand, setLogoBrand] = useState<{ id: string; name: string } | null>(null)
-  const [logoBusy, setLogoBusy] = useState<{ found: number; done: number } | null>(null)
-  const missingLogos = initialBrands.filter((b) => !b.logo_url && b.status !== "deactivated").length
-  const findAllLogos = async () => {
-    setLogoBusy({ found: 0, done: 0 })
-    const skip: string[] = []
-    let found = 0, done = 0
-    try {
-      for (let round = 0; round < 200; round++) {
-        const res = await findMissingLogos(skip)
-        if ("error" in res) { toast.error(res.error); break }
-        found += res.found; done += res.processed
-        skip.push(...res.failedIds)
-        setLogoBusy({ found, done })
-        if (res.processed === 0 || res.remaining === 0) break
-      }
-      toast.success(`Logos: ${found} found${skip.length ? `, ${skip.length} without a logo on their website` : ""}`)
-    } catch (err) {
-      toast.error(`Stopped after ${done} brands: ${String(err)}`)
-    } finally {
-      setLogoBusy(null)
-      router.refresh()
-    }
-  }
   const anyJobActive = initialBrands.some((b) => JOB_ACTIVE(b.collection_job))
   useEffect(() => {
     if (!anyJobActive) return
@@ -426,6 +403,39 @@ export function BrandsClient({ initialBrands, categoryTree = [] }: { initialBran
   // Eén menu voor de "…"-knop en de klik in de rij, zodat de twee nooit
   // uit elkaar lopen.
   const [rowMenu, setRowMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  // Apollo-import: blok voor blok de lijst "Brands" inlezen (statuspil onder de balk).
+  const runApolloImport = async () => {
+                // Blok voor blok (25 accounts per aanroep), zodat ook een
+                // lijst van duizenden merken binnen de tijdslimiet blijft.
+                setApolloBusy(true)
+                setApolloProgress(null)
+                const sum = { created: 0, updated: 0, unchanged: 0, categorised: 0, skipped: 0 }
+                let page: number | null = 1
+                let done = 0
+                try {
+                  while (page != null) {
+                    const res = await importBrandsFromApollo("Brands", page)
+                    if ("error" in res) {
+                      toast.error(done > 0 ? `${res.error} (stopped after ${done} accounts; run again to continue)` : res.error)
+                      break
+                    }
+                    sum.created += res.created; sum.updated += res.updated; sum.unchanged += res.unchanged
+                    sum.categorised += res.categorised; sum.skipped += res.skipped
+                    done += res.found
+                    setApolloProgress({ done, total: res.total })
+                    page = res.nextPage
+                  }
+                  if (page == null) {
+                    toast.success(`Apollo: ${sum.created} added, ${sum.updated} updated, ${sum.unchanged} unchanged, ${sum.categorised} categorised${sum.skipped ? `, ${sum.skipped} skipped` : ""}`)
+                  }
+                } catch (err) {
+                  toast.error(`Import stopped after ${done} accounts: ${String(err)}. Run again to continue.`)
+                } finally {
+                  setApolloBusy(false)
+                  setApolloProgress(null)
+                  router.refresh()
+                }
+  }
   const renderBrandMenuItems = (b: AdminBrandRow) => (
     <>
       <DropdownMenuItem asChild>
@@ -568,12 +578,12 @@ export function BrandsClient({ initialBrands, categoryTree = [] }: { initialBran
                 {categoryGroups.map(({ group, count, children }, gi) => (
                   <Fragment key={group.id}>
                     {gi > 0 && <DropdownMenuSeparator />}
-                    <DropdownMenuCheckboxItem checked={categoryFilter.includes(group.id)} onCheckedChange={() => toggleCategory(group.id)} onSelect={(e) => e.preventDefault()} className="text-xs font-medium">
+                    <DropdownMenuCheckboxItem checked={categoryFilter.includes(group.id)} onCheckedChange={() => toggleCategory(group.id)} onSelect={(e) => e.preventDefault()} className={FILTER_GROUP_ROW}>
                       <span className="flex-1">{group.name}</span>
                       <span className="ml-3 tabular-nums text-[#a1a1a0] font-normal">{count}</span>
                     </DropdownMenuCheckboxItem>
                     {children.map(({ cat, count: n }) => (
-                      <DropdownMenuCheckboxItem key={cat.id} checked={categoryFilter.includes(cat.id)} onCheckedChange={() => toggleCategory(cat.id)} onSelect={(e) => e.preventDefault()} className="text-xs pl-12 text-[#6b6b68]">
+                      <DropdownMenuCheckboxItem key={cat.id} checked={categoryFilter.includes(cat.id)} onCheckedChange={() => toggleCategory(cat.id)} onSelect={(e) => e.preventDefault()} className={FILTER_CHILD_ROW}>
                         <span className="flex-1">{cat.name}</span>
                         <span className="ml-3 tabular-nums text-[#a1a1a0]">{n}</span>
                       </DropdownMenuCheckboxItem>
@@ -583,88 +593,11 @@ export function BrandsClient({ initialBrands, categoryTree = [] }: { initialBran
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {/* Land — van het merk (Apollo), meest voorkomend eerst. */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className={`w-[140px] h-9 px-3 text-xs border rounded-[3px] transition-colors flex items-center justify-between gap-2 shrink-0 ${countryFilter.length > 0 ? "border-[#1c1c1a] bg-[#fafaf9]" : "border-[#e5e5e4] bg-white hover:border-[#a1a1a0]"}`}
-                >
-                  <span className={`truncate ${countryFilter.length === 0 ? "text-[#6b6b68]" : ""}`}>
-                    {countryFilter.length === 0 ? "All countries" : countryFilter.length === 1 ? (countryFilter[0] === "—" ? "No country" : countryFilter[0]) : `${countryFilter.length} countries`}
-                  </span>
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="shrink-0 text-[#a1a1a0]"><path d="M6 9l6 6 6-6" /></svg>
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="min-w-[220px] max-h-[420px] overflow-y-auto z-[120]">
-                <DropdownMenuItem onClick={(e) => { e.preventDefault(); if (countryFilter.length > 0) setCountryFilter([]) }} className="text-xs">
-                  Clear selection
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                {countryOptions.map(([c, n]) => (
-                  <DropdownMenuCheckboxItem key={c} checked={countryFilter.includes(c)} onCheckedChange={() => toggleCountry(c)} onSelect={(e) => e.preventDefault()} className="text-xs">
-                    <span className="flex-1">{c === "—" ? "No country" : c}</span>
-                    <span className="ml-3 tabular-nums text-[#a1a1a0]">{n}</span>
-                  </DropdownMenuCheckboxItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {/* Land — van het merk (Apollo), per werelddeel. */}
+            <CountryFilter counts={countryOptions} value={countryFilter} onChange={setCountryFilter} contentClassName="z-[120]" />
 
 
-            {missingLogos > 0 && (
-              <button
-                type="button"
-                className="btn-tertiary shrink-0"
-                style={{ height: 36, fontSize: 13, padding: "0 16px" }}
-                disabled={logoBusy != null}
-                title="Look up the logo on the website of every brand without one, and use the best candidate"
-                onClick={() => void findAllLogos()}
-              >
-                {logoBusy ? `Finding logos… ${logoBusy.found}/${logoBusy.done}` : `Find ${missingLogos} missing logos`}
-              </button>
-            )}
 
-            <button
-              type="button"
-              className="btn-tertiary shrink-0"
-              style={{ height: 36, fontSize: 13, padding: "0 16px" }}
-              disabled={apolloBusy}
-              title="Read the Apollo company list “Brands” and add new brands; empty fields of existing brands are filled in"
-              onClick={async () => {
-                // Blok voor blok (25 accounts per aanroep), zodat ook een
-                // lijst van duizenden merken binnen de tijdslimiet blijft.
-                setApolloBusy(true)
-                setApolloProgress(null)
-                const sum = { created: 0, updated: 0, unchanged: 0, categorised: 0, skipped: 0 }
-                let page: number | null = 1
-                let done = 0
-                try {
-                  while (page != null) {
-                    const res = await importBrandsFromApollo("Brands", page)
-                    if ("error" in res) {
-                      toast.error(done > 0 ? `${res.error} (stopped after ${done} accounts; run again to continue)` : res.error)
-                      break
-                    }
-                    sum.created += res.created; sum.updated += res.updated; sum.unchanged += res.unchanged
-                    sum.categorised += res.categorised; sum.skipped += res.skipped
-                    done += res.found
-                    setApolloProgress({ done, total: res.total })
-                    page = res.nextPage
-                  }
-                  if (page == null) {
-                    toast.success(`Apollo: ${sum.created} added, ${sum.updated} updated, ${sum.unchanged} unchanged, ${sum.categorised} categorised${sum.skipped ? `, ${sum.skipped} skipped` : ""}`)
-                  }
-                } catch (err) {
-                  toast.error(`Import stopped after ${done} accounts: ${String(err)}. Run again to continue.`)
-                } finally {
-                  setApolloBusy(false)
-                  setApolloProgress(null)
-                  router.refresh()
-                }
-              }}
-            >
-              {apolloBusy ? (apolloProgress ? `Importing… ${apolloProgress.done}/${apolloProgress.total}` : "Importing…") : "Import from Apollo"}
-            </button>
 
             <button type="button" className="btn-primary shrink-0" style={{ height: 36, fontSize: 13, padding: "0 16px" }} onClick={() => openAdd()}>
               Add brand
@@ -672,6 +605,25 @@ export function BrandsClient({ initialBrands, categoryTree = [] }: { initialBran
           </>
         }
       />
+
+      {/* Statuspil onder de plakkende balk, zoals op Sales: het aantal merken,
+          klik om de Apollo-lijst "Brands" opnieuw in te lezen. */}
+      <div className="wrap" style={{ position: "relative", height: 0 }}>
+        <div className="absolute right-5 md:right-[60px] flex items-center gap-2" style={{ top: 12 }}>
+          <button
+            type="button"
+            onClick={() => void runApolloImport()}
+            disabled={apolloBusy}
+            className="status-pill"
+            title="Import from Apollo: read the company list “Brands”, add new brands and fill empty fields of existing ones"
+            style={{ background: "none", cursor: apolloBusy ? "default" : "pointer", opacity: apolloBusy ? 0.6 : 1 }}
+          >
+            {apolloBusy
+              ? (apolloProgress ? `importing… ${apolloProgress.done}/${apolloProgress.total}` : "importing…")
+              : `${initialBrands.length} brands · Import from Apollo`}
+          </button>
+        </div>
+      </div>
 
       <div className="wrap" style={{ paddingTop: 32, paddingBottom: 80 }}>
         {/* ── Statusfunnel — zelfde tekening als Companies ───────────── */}

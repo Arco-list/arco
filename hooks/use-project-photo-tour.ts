@@ -1,5 +1,6 @@
 "use client"
 
+import { PUBLIC_SPACE_ORDER } from "@/lib/sector"
 import type React from "react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { SupabaseClient } from "@supabase/supabase-js"
@@ -283,6 +284,17 @@ export function useProjectPhotoTour({ supabase, projectId, sector = "residential
       return
     }
 
+    // Volgorde: public in de leesvolgorde van PUBLIC_SPACE_ORDER (gebouw,
+    // de ruimtes van de zes types, buiten); wonen op sort_order. "Anders"
+    // altijd achteraan.
+    const rank = (f: FeatureOption) => {
+      if (f.slug === "other") return Number.MAX_SAFE_INTEGER
+      if (sector === "public") {
+        const i = PUBLIC_SPACE_ORDER.indexOf(f.slug ?? "")
+        return i >= 0 ? i : PUBLIC_SPACE_ORDER.length + (f.sortOrder ?? 0)
+      }
+      return f.sortOrder ?? Number.MAX_SAFE_INTEGER - 1
+    }
     const mapped = records
       .map<FeatureOption>((record) => ({
         id: record.id,
@@ -291,7 +303,7 @@ export function useProjectPhotoTour({ supabase, projectId, sector = "residential
         sortOrder: record.sort_order ?? undefined,
       }))
       .sort((a, b) => {
-        const orderDiff = (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER)
+        const orderDiff = rank(a) - rank(b)
         return orderDiff !== 0 ? orderDiff : a.name.localeCompare(b.name)
       })
 
@@ -1962,19 +1974,15 @@ export function useProjectPhotoTour({ supabase, projectId, sector = "residential
         )
         .map(([key]) => key),
     )
-    // Use featureOptions order (sorted by sort_order from spaces table)
+    // In de volgorde van featureOptions: per sector gesorteerd bij het
+    // laden (loadFeatureOptions), met "Anders" achteraan.
     return featureOptions
-      .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999))
       .filter((opt) => spacesWithPhotos.has(opt.id))
       .map((opt) => opt.id)
   }, [featurePhotos, featureOptions])
 
-  const orderedFeatureOptions = useMemo(() => {
-    return [...featureOptions].sort((a, b) => {
-      const orderDiff = (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER)
-      return orderDiff !== 0 ? orderDiff : a.name.localeCompare(b.name)
-    })
-  }, [featureOptions])
+  // Al gesorteerd bij het laden (per sector, "Anders" achteraan).
+  const orderedFeatureOptions = featureOptions
 
   const getFeaturePhotoCount = useCallback(
     (featureId: string) => {

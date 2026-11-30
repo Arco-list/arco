@@ -2334,6 +2334,11 @@ footer .footer-heading {
    kruisje hangt er absoluut naast: de tekst blijft gecentreerd, ook als
    het kruisje verschijnt. */
 .spec-value { position: relative; display: inline-block; max-width: 100%; }
+/* In de detailsbalk van de editor erft de waarde de typografie van de cel
+   (.arco-card-title, 15px/400), zoals op de projectpagina. Zonder deze regel
+   wint de algemene .spec-value verderop (13px/500, voor spec-rows) en staan
+   de waarden kleiner en zwaarder dan op de pagina zelf. */
+.spec-item-edit .spec-value { font-size: inherit; font-weight: inherit; color: inherit; line-height: inherit; }
 .spec-clear {
   position: absolute;
   left: 100%;
@@ -5502,6 +5507,23 @@ body.no-scroll {
   .popup-card { animation: none; }
 }
 
+/* Zoeken (header): op desktop een venster bovenaan, op een telefoon het
+   hele scherm — het toetsenbord neemt al de helft, en een sheet die bovenaan
+   hangt liet de pagina eronder doorschemeren. */
+.search-overlay { align-items: flex-start; padding-top: 80px; }
+.search-results { max-height: 50vh; }
+@media (max-width: 768px) {
+  .search-overlay { padding-top: 0; align-items: stretch; }
+  .search-card {
+    height: 100dvh;
+    border-radius: 0 !important;
+    animation: none;
+    display: flex;
+    flex-direction: column;
+  }
+  .search-card .search-results { max-height: none; flex: 1; min-height: 0; }
+}
+
 .popup-header {
   display: flex;
   align-items: center;
@@ -8488,6 +8510,29 @@ header[data-instant-colors="true"] * {
 @keyframes cardImageFadeIn {
   from { opacity: 0; }
   to   { opacity: 1; }
+}
+
+/* Fotowissel in een kaart (projects-grid): de nieuwe foto schuift binnen
+   uit de richting van de pijl, de oude schuift de andere kant uit. */
+.discover-card-image-layer img.card-slide {
+  position: absolute;
+  inset: 0;
+  animation-duration: 0.38s;
+  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+  /* Binnenkomend: na afloop geen vastgehouden transform, zodat de zoom bij
+     hover blijft werken. Vertrekkend: buiten beeld blijven tot hij weg is. */
+  animation-fill-mode: backwards;
+}
+.discover-card-image-layer img.card-slide-in-next  { animation-name: cardSlideInFromRight; }
+.discover-card-image-layer img.card-slide-out-next { animation-name: cardSlideOutToLeft; animation-fill-mode: both; }
+.discover-card-image-layer img.card-slide-in-prev  { animation-name: cardSlideInFromLeft; }
+.discover-card-image-layer img.card-slide-out-prev { animation-name: cardSlideOutToRight; animation-fill-mode: both; }
+@keyframes cardSlideInFromRight { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes cardSlideOutToLeft   { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+@keyframes cardSlideInFromLeft  { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes cardSlideOutToRight  { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .discover-card-image-layer img.card-slide { animation-duration: 0.01s; }
 }
 
 .discover-card:hover .discover-card-image-layer img {

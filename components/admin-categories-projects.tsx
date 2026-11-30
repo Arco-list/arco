@@ -232,7 +232,8 @@ export function ProjectsTab({ types, spaces, services, serviceSpaces, partialCou
   const totalProjects = typeRows.reduce((sum, t) => sum + t.count, 0)
   const totalPartial = partialRows.reduce((sum, s) => sum + (partialCounts[s.id] ?? 0), 0)
   const showProjects = !q || typeRows.length > 0
-  const showPartial = !q || partialRows.length > 0
+  // Public kent geen ruimteprojecten.
+  const showPartial = sectorView !== "public" && (!q || partialRows.length > 0)
   const showScopes = !q || scopeRows.length > 0
   const totalScoped = scopeRows.reduce((sum, r) => sum + (scopeCounts[r.slug] ?? 0), 0)
 

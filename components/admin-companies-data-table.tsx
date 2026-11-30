@@ -50,6 +50,10 @@ import {
 import { deleteProjectAction, updateProjectProfessionalStatusAction } from "@/app/admin/projects/actions"
 import { startProjectInventory } from "@/app/admin/companies/project-inventory-actions"
 import { ProjectPicker } from "@/app/admin/companies/project-picker"
+import { LogoPicker } from "@/app/admin/brands/logo-picker"
+import { LogoFill } from "@/components/brand/brand-logo"
+import { CountryFilter, FILTER_CHILD_ROW, FILTER_GROUP_ROW, NO_COUNTRY } from "@/components/admin/country-filter"
+import { findCompanyLogoCandidates, setCompanyLogoFromCandidate } from "@/app/admin/companies/logo-actions"
 import { EmailComposeModal } from "@/components/contact-card/email-compose-modal"
 import { ContactCard } from "@/components/contact-card/contact-card"
 import { useContactParam } from "@/hooks/use-contact-param"
@@ -804,6 +808,7 @@ function projectJobLabel(j: NonNullable<AdminCompanyRow["projectJob"]>): string 
     case "fetching_pages": return j.total ? `Reading pages ${j.done}/${j.total}` : "Reading pages…"
     case "reading_pages": return "Finding projects…"
     case "storing_images": return j.total ? `Saving images ${j.done}/${j.total}` : "Saving images…"
+    case "checking_images": return "Checking photos…"
     default: return "Working…"
   }
 }
@@ -816,6 +821,8 @@ export function AdminCompaniesDataTable({ data, serviceOptions }: Props) {
   const contactParam = useContactParam()
   // Projecten inventariseren: de kiezer, en verversen zolang er een taak loopt.
   const [projectPickerCompany, setProjectPickerCompany] = useState<{ id: string; name: string } | null>(null)
+  // "Find logo": logokandidaten van de eigen website, zoals bij merken.
+  const [logoCompany, setLogoCompany] = useState<{ id: string; name: string } | null>(null)
   const anyProjectJobActive = data.some((c) => PROJECT_JOB_ACTIVE(c.projectJob))
   useEffect(() => {
     if (!anyProjectJobActive) return
@@ -947,8 +954,28 @@ export function AdminCompaniesDataTable({ data, serviceOptions }: Props) {
     return rows
   }, [data, showPhotographers, showManual, searchTerm])
 
+  // Aantal bedrijven per dienst (hoofddienst of aangeboden dienst), voor de
+  // tellingen in de dienstenfilter — zoals de categorieën bij merken.
+  const serviceCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const row of baseRows) {
+      const ids = new Set<string>([...(row.primaryServiceId ? [row.primaryServiceId] : []), ...row.servicesOffered])
+      for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1)
+    }
+    return counts
+  }, [baseRows])
+
+  // Landenfilter (per werelddeel), zoals bij merken.
+  const [countryFilter, setCountryFilter] = useState<string[]>([])
+  const countryCounts = useMemo(() => {
+    const count = new Map<string, number>()
+    for (const row of baseRows) { const c = row.country?.trim() || NO_COUNTRY; count.set(c, (count.get(c) ?? 0) + 1) }
+    return Array.from(count.entries())
+  }, [baseRows])
+
   const filteredData = useMemo(() => {
     let rows = baseRows
+    if (countryFilter.length > 0) rows = rows.filter((row) => countryFilter.includes(row.country?.trim() || NO_COUNTRY))
     if (channelFilter.length > 0) {
       rows = rows.filter((row) =>
         matchesChannelFilter(channelFilter, row.channel, { outbound: row.outboundTouched }))
@@ -961,7 +988,7 @@ export function AdminCompaniesDataTable({ data, serviceOptions }: Props) {
       })
     }
     return rows
-  }, [baseRows, channelFilter, serviceFilter])
+  }, [baseRows, channelFilter, serviceFilter, countryFilter])
 
   /** Pushes the array into TanStack Table's column filter. Empty = clear. */
   const applyStatusFilter = useCallback((next: CompanyStatusFilterValue[]) => {
@@ -1164,6 +1191,14 @@ export function AdminCompaniesDataTable({ data, serviceOptions }: Props) {
             Edit company
           </a>
         </DropdownMenuItem>
+        {/* Het logo van de eigen website, zoals "Find logo" bij merken. */}
+        <DropdownMenuItem
+          className="text-xs cursor-pointer"
+          disabled={!(company.domain || company.website)}
+          onClick={() => setLogoCompany({ id: company.id, name: company.name })}
+        >
+          {company.domain || company.website ? "Find logo" : "Find logo (add a domain first)"}
+        </DropdownMenuItem>
         {/* Projecten van de eigen site ophalen, zoals collecties bij merken. */}
         {company.type === "company" && (
           <>
@@ -1310,8 +1345,11 @@ export function AdminCompaniesDataTable({ data, serviceOptions }: Props) {
                 />
               </button>
               {company.logoUrl ? (
-                <div className="arco-table-avatar">
-                  <img src={company.logoUrl} alt={company.name} />
+                // Zoals op de site en in de logokiezer (LogoFill): een logo met
+                // eigen achtergrond vult de schijf, een los woordmerk staat
+                // er met marge in — niet bijgesneden tot de schijf.
+                <div className="arco-table-avatar" style={{ background: "#f5f5f4", overflow: "hidden" }}>
+                  <LogoFill src={company.logoUrl} alt={company.name} />
                 </div>
               ) : (
                 <div className="arco-table-avatar" style={{ background: "#f5f5f4", color: "#6b6b68" }}>
@@ -2228,7 +2266,7 @@ export function AdminCompaniesDataTable({ data, serviceOptions }: Props) {
                 </svg>
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-[240px] max-h-[420px] overflow-y-auto">
+            <DropdownMenuContent align="start" className="min-w-[240px] max-h-[420px] overflow-y-auto z-[120]">
               <DropdownMenuItem
                 onClick={(e) => {
                   e.preventDefault()
@@ -2239,22 +2277,26 @@ export function AdminCompaniesDataTable({ data, serviceOptions }: Props) {
                 Clear selection
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              {serviceGroups.parents.map((group) => {
+              {serviceGroups.parents.filter((g) => (serviceGroups.childrenByParent.get(g.id) ?? []).length > 0).map((group, gi) => {
                 const children = serviceGroups.childrenByParent.get(group.id) ?? []
-                if (children.length === 0) return null
+                // Bedrijven in de groep: elk bedrijf één keer, ook met twee diensten uit de groep.
+                const groupIds = new Set(children.map((c) => c.id))
+                const groupCount = baseRows.filter((row) => (row.primaryServiceId && groupIds.has(row.primaryServiceId)) || row.servicesOffered.some((id) => groupIds.has(id))).length
                 const childIds = children.map((c) => c.id)
                 const selectedCount = childIds.filter((id) => serviceFilter.includes(id)).length
                 const groupChecked: boolean | "indeterminate" =
                   selectedCount === 0 ? false : selectedCount === childIds.length ? true : "indeterminate"
                 return (
-                  <div key={group.id} className="py-0.5">
+                  <Fragment key={group.id}>
+                    {gi > 0 && <DropdownMenuSeparator />}
                     <DropdownMenuCheckboxItem
                       checked={groupChecked}
                       onCheckedChange={(next) => setServicesForGroup(childIds, next === true)}
                       onSelect={(e) => e.preventDefault()}
-                      className="text-xs font-medium"
+                      className={FILTER_GROUP_ROW}
                     >
-                      {group.name}
+                      <span className="flex-1">{group.name}</span>
+                      <span className="ml-3 tabular-nums text-[#a1a1a0] font-normal">{groupCount}</span>
                     </DropdownMenuCheckboxItem>
                     {children.map((s) => (
                       <DropdownMenuCheckboxItem
@@ -2262,12 +2304,13 @@ export function AdminCompaniesDataTable({ data, serviceOptions }: Props) {
                         checked={serviceFilter.includes(s.id)}
                         onCheckedChange={() => toggleService(s.id)}
                         onSelect={(e) => e.preventDefault()}
-                        className="text-xs pl-8"
+                        className={FILTER_CHILD_ROW}
                       >
-                        {s.name}
+                        <span className="flex-1">{s.name}</span>
+                        <span className="ml-3 tabular-nums text-[#a1a1a0]">{serviceCounts.get(s.id) ?? 0}</span>
                       </DropdownMenuCheckboxItem>
                     ))}
-                  </div>
+                  </Fragment>
                 )
               })}
               {serviceGroups.orphans.length > 0 && (
@@ -2281,13 +2324,15 @@ export function AdminCompaniesDataTable({ data, serviceOptions }: Props) {
                       onSelect={(e) => e.preventDefault()}
                       className="text-xs"
                     >
-                      {s.name}
+                      <span className="flex-1">{s.name}</span>
+                      <span className="ml-3 tabular-nums text-[#a1a1a0]">{serviceCounts.get(s.id) ?? 0}</span>
                     </DropdownMenuCheckboxItem>
                   ))}
                 </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+          <CountryFilter counts={countryCounts} value={countryFilter} onChange={setCountryFilter} />
           <button
             type="button"
             className="btn-tertiary shrink-0"
@@ -3319,6 +3364,16 @@ export function AdminCompaniesDataTable({ data, serviceOptions }: Props) {
           company={projectPickerCompany}
           onClose={() => setProjectPickerCompany(null)}
           onDone={() => { setProjectPickerCompany(null); router.refresh() }}
+        />
+      )}
+
+      {logoCompany && (
+        <LogoPicker
+          brand={logoCompany}
+          noun="company"
+          actions={{ find: findCompanyLogoCandidates, save: setCompanyLogoFromCandidate }}
+          onClose={() => setLogoCompany(null)}
+          onSaved={() => { setLogoCompany(null); router.refresh() }}
         />
       )}
 

@@ -28,7 +28,7 @@ async function loadAdminProjectsData() {
     serviceSupabase
       .from("projects")
       .select(
-        "id, title, slug, status, is_featured, rejection_reason, live_email_held_at, project_type, kind, primary_space:spaces!projects_primary_space_id_fkey(slug), client_id, project_year, created_at, location, address_city, address_region, seo_indexed, seo_indexation_state, seo_impressions_28d, seo_clicks_28d, seo_ctr_28d, seo_position_28d, project_photos(count), project_categories(category_id, is_primary), client:profiles!projects_client_id_fkey(is_active)"
+        "id, title, slug, status, is_featured, rejection_reason, live_email_held_at, project_type, project_type_category_id, country_code, kind, primary_space:spaces!projects_primary_space_id_fkey(slug), client_id, project_year, created_at, location, address_city, address_region, seo_indexed, seo_indexation_state, seo_impressions_28d, seo_clicks_28d, seo_ctr_28d, seo_position_28d, project_photos(count), project_categories(category_id, is_primary), client:profiles!projects_client_id_fkey(is_active)"
       )
       .eq("client.is_active", true)
       .order("created_at", { ascending: false, nullsFirst: false }),
@@ -166,9 +166,11 @@ async function loadAdminProjectsData() {
 
     // Resolve the building type from project_categories (primary = true),
     // NOT from project_type which stores the scope (Renovation, New Build, etc.)
+    // Zonder hoofdcategorie: het type uit de editor (project_type_category_id).
     const primaryCategory = (project.project_categories ?? []).find((pc: any) => pc.is_primary)
-    const projectType = primaryCategory?.category_id
-      ? categoryIdToName.get(normalizeKey(primaryCategory.category_id) ?? "") ?? null
+    const typeCategoryId = primaryCategory?.category_id ?? project.project_type_category_id ?? null
+    const projectType = typeCategoryId
+      ? categoryIdToName.get(normalizeKey(typeCategoryId) ?? "") ?? null
       : null
 
     // Owner
@@ -198,6 +200,11 @@ async function loadAdminProjectsData() {
       liveEmailHeld: Boolean((project as any).live_email_held_at),
       isFeatured: project.is_featured ?? false,
       location,
+      // Engelse landnaam, zoals bij bedrijven en merken (voor de landenfilter).
+      country: (() => {
+        const code = (project.country_code as string | null) ?? "NL"
+        try { return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? null } catch { return null }
+      })(),
       createdAt: project.created_at ?? null,
       owner,
       companies,

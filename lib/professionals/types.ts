@@ -58,6 +58,9 @@ export type ProfessionalProjectSummary = {
   projectYear: number | null
   stylePreferences: string[] | null
   projectType: string | null
+  /** Wonen of arco public (migratie 384); de bedrijfspagina toont pillen
+   *  zodra een bedrijf allebei heeft. */
+  sector: "residential" | "public"
 }
 
 /** Een merk dat het bedrijf voert (company_brands, migratie 297). */

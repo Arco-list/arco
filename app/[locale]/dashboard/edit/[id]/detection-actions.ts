@@ -349,8 +349,8 @@ export async function requestPhotoDetections(projectId: string, force = false): 
 export type CatalogTarget = { kind: MatchLevel; id: string }
 
 /** Waarom een stip weg moet (migratie 348); de keuzes in de kaart, alleen voor admins. */
-export type HideReason = "not_prominent" | "bespoke" | "not_carried" | "duplicate" | "wrong_box" | "not_high_end" | "other"
-const HIDE_REASONS = new Set<HideReason>(["not_prominent", "bespoke", "not_carried", "duplicate", "wrong_box", "not_high_end", "other"])
+export type HideReason = "not_prominent" | "bespoke" | "not_carried" | "duplicate" | "wrong_box" | "not_high_end" | "art" | "other"
+const HIDE_REASONS = new Set<HideReason>(["not_prominent", "bespoke", "not_carried", "duplicate", "wrong_box", "not_high_end", "art", "other"])
 
 export type ReviewAction =
   /** Deze kandidaat klopt (eventueel op een ander niveau). */

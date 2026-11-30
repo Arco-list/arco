@@ -24,7 +24,11 @@ function SpaceIcon({ slug, iconKey }: { slug: string; iconKey: string }) {
   return <Icon className="credit-icon-service" strokeWidth={1} />
 }
 
-export type SpaceCard = { slug: string; label: string; href: string; cutoutUrl: string | null; iconKey: string | null }
+export type SpaceCard = {
+  slug: string; label: string; href: string; cutoutUrl: string | null; iconKey: string | null
+  /** Een eigen pictogram (Arco Public: de projecttypes); anders dat van de ruimte. */
+  icon?: React.ReactNode
+}
 
 interface DiscoverClientProps {
   initialProjects: DiscoverProject[]
@@ -42,9 +46,11 @@ interface DiscoverClientProps {
   /** De ruimtes als cirkels op de ingang (zonder keuze, geen hub):
    *  de ruimtehubs met een beeld. Zie app/[locale]/projects/page.tsx. */
   spaceCards?: SpaceCard[]
+  /** De kop van de ingang (zonder filters); standaard die van wonen. */
+  browseTitle?: string
 }
 
-export function DiscoverClient({ initialProjects, initialSort = DEFAULT_PROJECT_SORT, hubHeader, hubFooter, spaceCards = [] }: DiscoverClientProps) {
+export function DiscoverClient({ initialProjects, initialSort = DEFAULT_PROJECT_SORT, hubHeader, hubFooter, spaceCards = [], browseTitle }: DiscoverClientProps) {
   const [sortBy, setSortBy] = useState<SortOption>(initialSort)
   const t = useTranslations("projects")
   const locale = useLocale()
@@ -302,7 +308,7 @@ export function DiscoverClient({ initialProjects, initialSort = DEFAULT_PROJECT_
           {hubHeader ? (
             <h1 className="arco-section-title">{dynamicTitle ?? hubHeader.title}</h1>
           ) : isBrowseHome ? (
-            <h1 className="arco-section-title">{t("discover_title")}</h1>
+            <h1 className="arco-section-title">{browseTitle ?? t("discover_title")}</h1>
           ) : (
             <h2 className="arco-section-title">{dynamicTitle ?? t("browse")}</h2>
           )}
@@ -323,7 +329,7 @@ export function DiscoverClient({ initialProjects, initialSort = DEFAULT_PROJECT_
                 className="credit-card service-quick-card quick-tile"
               >
                 <div className="credit-icon">
-                  <SpaceIcon slug={s.slug} iconKey={s.iconKey ?? s.slug} />
+                  {s.icon ?? <SpaceIcon slug={s.slug} iconKey={s.iconKey ?? s.slug} />}
                 </div>
                 <h3 className="quick-tile-label">{s.label}</h3>
               </Link>

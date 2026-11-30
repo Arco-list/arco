@@ -28,6 +28,7 @@ import { countPublishedProjects } from "@/lib/seo/facts"
 import { getHubs } from "@/lib/project-hubs"
 import { proNamePluralOf } from "@/lib/professional-hubs"
 import { orderFeaturedFeed } from "@/lib/projects/featured-shuffle"
+import { fetchHiddenProjectIds } from "@/lib/seo/live-countries"
 
 export const revalidate = 300
 
@@ -183,8 +184,11 @@ async function loadLandingData(locale: string) {
   // Order the featured set with the same seeded scope-rotation as the
   // discover feed (new build / interior design / renovation interleaved,
   // reshuffled per request), then fetch card data for the picks.
+  // Uitgelichte projecten van bureaus uit landen die niet live zijn staan
+  // niet op de homepage (lib/seo/live-countries.ts).
+  const hiddenProjectIds = await fetchHiddenProjectIds(supabase)
   const featuredOrderedIds = orderFeaturedFeed(
-    (popularProjectsResult.data ?? []) as { id: string | null; is_featured: boolean | null; project_type: string | null }[],
+    ((popularProjectsResult.data ?? []) as { id: string | null; is_featured: boolean | null; project_type: string | null }[]).filter((p) => !p.id || !hiddenProjectIds.has(p.id)),
     Math.random(),
   ).slice(0, 6)
   let popularProjects: any[] = []

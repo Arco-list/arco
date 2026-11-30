@@ -1,3 +1,5 @@
+import { isLiveCountryName } from "@/lib/countries"
+import { fetchHiddenProjectIds } from "@/lib/seo/live-countries"
 import { spaceLabelSingular } from "@/lib/type-labels"
 import { categoryLevels } from "@/lib/products/collection-subgroups"
 import { locationFromRow, type LocationRecord } from "@/lib/locations/types"
@@ -353,7 +355,9 @@ export const fetchDiscoverProfessionals = async (
   // exactly what the client would compute once filters are applied.
   const filterParams = {
     search_query: null,
-    country_filter: null,
+    // De ingang en de hubs zijn Nederland (migratie 391); een ander land
+    // haalt de client op zodra ?country= gezet is.
+    country_filter: "Netherlands",
     state_filter: null,
     city_filters: null,
     category_filters: null,
@@ -672,7 +676,12 @@ export const fetchProfessionalDetail = async (slugOrId: string, options?: { allo
     .filter((row) => typeof row?.project_id === "string" && allowedStatuses.has(String(row.status)))
 
   const projectIds = filteredLinks.map((row) => row.project_id as string)
-  const uniqueProjectIds = Array.from(new Set(projectIds))
+  // Op de pagina van een bureau uit een live land staan geen projecten van
+  // bureaus uit landen die nog niet live zijn (lib/seo/live-countries.ts):
+  // dit is een link vanaf een pagina die Google leest. De pagina van zo'n
+  // bureau zelf (noindex) toont zijn eigen werk gewoon.
+  const hiddenProjectIds = isLiveCountryName(company.country) ? await fetchHiddenProjectIds(supabase) : new Set<string>()
+  const uniqueProjectIds = Array.from(new Set(projectIds)).filter((id) => !hiddenProjectIds.has(id))
 
   // Build map of project_id → cover_photo_id for contributor-specific covers
   const coverPhotoIdMap = new Map<string, string>()
@@ -702,11 +711,12 @@ export const fetchProfessionalDetail = async (slugOrId: string, options?: { allo
       }
     }
 
-    const projectSummariesResult = await supabase
-      // De zoekdocumenten in plaats van de view erachter: zelfde kolommen,
-      // plus kind en primary_space_slug voor deelprojecten (migratie 301).
-      .from("project_search_documents")
-      .select("id, title, translations, slug, location, primary_photo_url, likes_count, project_year, status, style_preferences, project_type, building_type, primary_category, primary_category_slug, kind, primary_space_slug")
+    const projectSummariesResult = await (supabase as any)
+      // Alle sectoren (migratie 387): ook public projecten staan op de
+      // bedrijfspagina, met pillen Alles · Wonen · Public. Zelfde kolommen
+      // als de zoekdocumenten, plus kind en primary_space_slug (migratie 301).
+      .from("project_documents")
+      .select("id, title, translations, slug, location, primary_photo_url, likes_count, project_year, status, style_preferences, project_type, building_type, primary_category, primary_category_slug, kind, primary_space_slug, sector, venue_name")
       .in("id", uniqueProjectIds)
 
     if (projectSummariesResult.error) {
@@ -821,6 +831,10 @@ export const fetchProfessionalDetail = async (slugOrId: string, options?: { allo
           }
           const translatedBuildingType = translateBuildingTypeInput(buildingType, locale)
           if (translatedBuildingType) return translatedBuildingType
+          // Public (hotel, kantoor, …): het type staat op building_type als
+          // categorieslug. Altijd vóór de scope: een hotel is geen "Interieur design".
+          const publicType = (row as any).sector === "public" ? translateCategoryName(buildingType, locale) : null
+          if (publicType) return publicType
           const translatedScope = translateScopeInput(rawProjectType, locale)
           if (translatedScope) return translatedScope
           if (rawProjectType && isUuid(rawProjectType)) {
@@ -845,12 +859,14 @@ export const fetchProfessionalDetail = async (slugOrId: string, options?: { allo
           id: row.id,
           title: localizedTitle ?? "Project",
           slug: row.slug ?? null,
-          location: row.location ?? null,
+          // Arco Public: de naam van de plek vóór de plaats (migratie 390).
+          location: [(row as any).venue_name, row.location].filter(Boolean).join(", ") || null,
           image,
           likesCount: row.likes_count ?? null,
           projectYear: row.project_year ?? null,
           stylePreferences: resolvedStyles.length > 0 ? resolvedStyles : null,
           projectType: resolvedType ?? null,
+          sector: (row as any).sector === "public" ? "public" : "residential",
         }
       })
 

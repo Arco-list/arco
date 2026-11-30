@@ -124,3 +124,43 @@ ${images.slice(0, 300).join("\n")}`,
     },
   }
 }
+
+// ── Foto of render (migratie 388) ─────────────────────────────────────
+
+const IMAGERY_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["imagery"],
+  properties: { imagery: { type: "string", enum: ["photo", "render", "unsure"] } },
+}
+
+/**
+ * Is het beeld van een kandidaat een foto van een gebouwd project of een
+ * render? Eén beeld per kandidaat (het omslagbeeld). Bij twijfel "unsure":
+ * een fout "render" verbergt een echt project, dus alleen bij duidelijke
+ * kenmerken.
+ */
+export function imageryRequest(customId: string, image: { mediaType: string; data: string }): BatchRequest {
+  return {
+    custom_id: customId,
+    params: {
+      model: PIPELINE_MODEL,
+      max_tokens: 200,
+      output_config: { effort: "low", format: { type: "json_schema", schema: IMAGERY_SCHEMA } },
+      messages: [{
+        role: "user",
+        content: [
+          // Het beeld zelf (base64), geen URL: bij honderden tegelijk kon
+          // Anthropic een derde van onze opslag-URL's niet downloaden.
+          { type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data } },
+          {
+            type: "text",
+            text: `This image is the cover image of a project on an architecture or interior design studio's website. Is it a PHOTOGRAPH of a built, real space, or a RENDER (computer visualisation, artist's impression, 3D model, physical scale model)?
+
+Answer "render" only when it is clearly a visualisation: e.g. too-perfect CGI lighting and materials, cut-out people or trees, impossible cleanliness, rendering artefacts, sketch or model look. Answer "photo" for real photography, including professionally styled and retouched architectural photography. Answer "unsure" when you cannot tell.`,
+          },
+        ],
+      }],
+    },
+  }
+}

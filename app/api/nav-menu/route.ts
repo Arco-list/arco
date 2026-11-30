@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { getNavMenus } from "@/lib/nav-menu"
+import { getNavMenus, getPublicNavMenus } from "@/lib/nav-menu"
 import { locales, defaultLocale } from "@/i18n/config"
 
 /**
@@ -24,7 +24,8 @@ export async function GET(request: Request) {
   const raw = url.searchParams.get("locale") ?? defaultLocale
   const locale = (locales as readonly string[]).includes(raw) ? raw : defaultLocale
   try {
-    const menus = await getNavMenus(locale)
+    // ?edition=public: de menu's van Arco Public (lib/edition).
+    const menus = url.searchParams.get("edition") === "public" ? await getPublicNavMenus(locale) : await getNavMenus(locale)
     return NextResponse.json(menus, {
       headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" },
     })

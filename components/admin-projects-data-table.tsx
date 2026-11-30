@@ -1,5 +1,6 @@
 "use client"
 
+import { CountryFilter, NO_COUNTRY } from "@/components/admin/country-filter"
 import { spaceLabelSingular } from "@/lib/type-labels"
 import { Fragment, useCallback, useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
@@ -112,6 +113,8 @@ export type AdminProjectRow = {
   liveEmailHeld?: boolean
   isFeatured: boolean
   location: string | null
+  /** Land van het project als Engelse naam (uit projects.country_code), voor de landenfilter. */
+  country?: string | null
   createdAt: string | null
   owner: { name: string; avatarUrl: string | null } | null
   companies: LinkedCompany[]
@@ -158,6 +161,9 @@ const NONE = "__none__"
 
 /** Multi-select filter in de stijl van het statusfilter. Opties met een
  *  `group` krijgen een kopje boven elke nieuwe groep. */
+/** De namen van de public projecttypes (categories.name), voor de splitsing in de typefilter. */
+const PUBLIC_TYPE_NAMES = new Set(["hotel", "restaurant & bar", "shop", "office", "wellness & sport", "culture & public"])
+
 function MultiFilter({ label, plural, options, value, onChange }: {
   label: string
   plural: string
@@ -850,7 +856,13 @@ export function AdminProjectsDataTable({ projects, reviewCount = 0, firstReviewP
   const [scopeFilter, setScopeFilter] = useState<string[]>([])
   const typeOptions = useMemo(() => {
     const labels = Array.from(new Set(projects.map((p) => p.projectType).filter((t): t is string => Boolean(t)))).sort((a, b) => a.localeCompare(b))
-    return [...labels.map((l) => ({ value: l, label: l })), { value: NONE, label: "No type" }]
+    // Gesplitst per sector: de zes types van Arco Public (migratie 383) apart.
+    const isPublic = (l: string) => PUBLIC_TYPE_NAMES.has(l.toLowerCase())
+    return [
+      ...labels.filter((l) => !isPublic(l)).map((l) => ({ group: "Residential", value: l, label: l })),
+      ...labels.filter(isPublic).map((l) => ({ group: "Public", value: l, label: l })),
+      { group: "", value: NONE, label: "No type" },
+    ]
   }, [projects])
   const scopeOptions = useMemo(() => {
     const spaces = Array.from(new Set(projects.map((p) => p.scopeKey).filter((k): k is string => Boolean(k?.startsWith("space:")))))
@@ -863,11 +875,19 @@ export function AdminProjectsDataTable({ projects, reviewCount = 0, firstReviewP
       { group: "", value: NONE, label: "No scope" },
     ]
   }, [projects])
+  // Landenfilter (per werelddeel), zoals bij merken en bedrijven.
+  const [countryFilter, setCountryFilter] = useState<string[]>([])
+  const countryCounts = useMemo(() => {
+    const count = new Map<string, number>()
+    for (const p of projects) { const c = p.country ?? NO_COUNTRY; count.set(c, (count.get(c) ?? 0) + 1) }
+    return Array.from(count.entries())
+  }, [projects])
   const filteredProjects = useMemo(() => projects.filter((p) => {
+    if (countryFilter.length > 0 && !countryFilter.includes(p.country ?? NO_COUNTRY)) return false
     if (typeFilter.length > 0 && !typeFilter.includes(p.projectType ?? NONE)) return false
     if (scopeFilter.length > 0 && !scopeFilter.includes(p.scopeKey ?? NONE)) return false
     return true
-  }), [projects, typeFilter, scopeFilter])
+  }), [projects, typeFilter, scopeFilter, countryFilter])
 
   const table = useReactTable({
     data: filteredProjects,
@@ -1023,6 +1043,7 @@ export function AdminProjectsDataTable({ projects, reviewCount = 0, firstReviewP
           </DropdownMenu>
           <MultiFilter label="type" plural="types" options={typeOptions} value={typeFilter} onChange={setTypeFilter} />
           <MultiFilter label="scope" plural="scopes" options={scopeOptions} value={scopeFilter} onChange={setScopeFilter} />
+          <CountryFilter counts={countryCounts} value={countryFilter} onChange={setCountryFilter} />
           {/* Producten: het eerste live project met open stippen, de
               productkiezer meteen open. Naast Review, dat rechts blijft. */}
           {productCount > 0 && firstProductProjectId && (

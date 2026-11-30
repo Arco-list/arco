@@ -3,7 +3,7 @@
 import { LogoFill } from "@/components/brand/brand-logo"
 import Image from "next/image"
 import { Link } from "@/i18n/navigation"
-import { useTranslations } from "next-intl"
+import { useEdition, useHomeTranslations } from "@/hooks/use-edition"
 
 export interface FeaturedCompany {
   id: string
@@ -20,7 +20,8 @@ interface FeaturedCompaniesProps {
 }
 
 export function FeaturedCompanies({ companies }: FeaturedCompaniesProps) {
-  const t = useTranslations("home")
+  const t = useHomeTranslations()
+  const edition = useEdition()
   if (companies.length === 0) {
     return null
   }
@@ -34,7 +35,8 @@ export function FeaturedCompanies({ companies }: FeaturedCompaniesProps) {
       <div className="wrap">
         <div className="section-header">
           <h2 className="arco-section-title">{t("featured_architects")}</h2>
-          <Link href="/professionals?services=architect" className="view-all-link">
+          {/* Arco Public: alle bedrijven, niet alleen architecten. */}
+          <Link href={edition === "public" ? "/professionals" : "/professionals?services=architect"} className="view-all-link">
             <span className="arco-text-link-label">{t("view_all_architects")}</span>
             <span aria-hidden>→</span>
           </Link>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useTranslations } from "next-intl"
+import { useHomeTranslations } from "@/hooks/use-edition"
 
 /**
  * De pay-off en het merkverhaal, tussen de rail en de uitgelichte
@@ -21,7 +21,7 @@ import { useTranslations } from "next-intl"
  * blad. Ritme en kopformaat zijn nu gelijk aan Hoe Arco werkt.
  */
 export function PositioningSection() {
-  const t = useTranslations("home")
+  const t = useHomeTranslations()
 
   return (
     <div className="py-16 max-md:py-10">
