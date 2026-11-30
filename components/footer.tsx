@@ -74,7 +74,9 @@ export function Footer() {
         .footer-edition.active { color: #FAFAF9; }
         .footer-edition-sep { color: #5a5a58; }
         @media (max-width: 768px) {
-          .footer-top-grid { grid-template-columns: 1fr !important; gap: 32px !important; }
+          /* De laatste kolom (Bedrijf) heeft zelf al een lijn eronder: de
+             lijn van het blok zou er een tweede onder zetten. */
+          .footer-top-grid { grid-template-columns: 1fr !important; gap: 32px !important; border-bottom: none; padding-bottom: 0; }
           /* Telefoon: elke kolom een uitklapbare rij met een lijn eronder. */
           .footer-links-grid { grid-template-columns: 1fr !important; gap: 0 !important; }
           .footer-col { gap: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }

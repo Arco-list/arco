@@ -614,7 +614,6 @@ export function Header({ transparent = false, maxWidth = "max-w-[1800px]", navLi
                     ] : undefined,
                   }
                 })}
-                footer={!isLoggedIn || companies.length === 0 ? [{ key: "list", label: t("list_with_us"), href: "/businesses/architects" }] : []}
               />
 
               <Link href={edition === "public" ? PUBLIC_HOME : "/"}>
@@ -859,12 +858,32 @@ export function Header({ transparent = false, maxWidth = "max-w-[1800px]", navLi
                   </button>
                 )}
 
+                {/* Telefoon: de pagina gedimd naast het paneel; tikken sluit. */}
+                {isAccountMenuOpen && <div className="account-menu-backdrop" onClick={() => setIsAccountMenuOpen(false)} aria-hidden="true" />}
                 {isAccountMenuOpen && (
                   <div
-                    className="absolute right-0 z-50 w-56 border border-border bg-white shadow-lg rounded-[3px] [&_svg]:shrink-0"
+                    // Op een telefoon een paneel dat van rechts inschuift en
+                    // het scherm vult, zoals het menu links (.account-menu in
+                    // globals.css); op desktop het uitklapmenu onder de knop.
+                    className="account-menu absolute right-0 z-50 w-56 border border-border bg-white shadow-lg rounded-[3px] [&_svg]:shrink-0"
                     style={{ top: 'calc(100% + 12px)' }}
                   >
-                    <div className="py-2">
+                    <div className="account-menu-head">
+                      {/* Wie er is ingelogd: foto en voornaam, zoals de knop in de balk. */}
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        {avatarUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" referrerPolicy="no-referrer" />
+                        ) : (
+                          <span className="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style={{ background: "#1c1c1a", color: "#fff" }}>
+                            <PersonIcon size={22} strokeWidth={1.2} />
+                          </span>
+                        )}
+                        <span className="text-sm font-normal text-[#1c1c1a] truncate">{menuLabel}</span>
+                      </span>
+                      <button type="button" className="discover-drawer-close" onClick={() => setIsAccountMenuOpen(false)} aria-label="Close">✕</button>
+                    </div>
+                    <div className="py-2 account-menu-body">
 
                       {/* Company section — for professionals */}
                       {hasProfessionalRole && activeCompany && (

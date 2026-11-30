@@ -1,6 +1,5 @@
 "use client"
 
-import { MobileRegionChoice } from "@/components/language-switcher"
 import { useEffect, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { X } from "lucide-react"
@@ -53,10 +52,17 @@ export function MobileNavDrawer({ open, onClose, title, nodes, footer }: {
 
   if (!mounted) return null
 
-  const row = (node: NavNode, depth: number): ReactNode => {
+  const row = (node: NavNode, depth: number, siblings: NavNode[] = []): ReactNode => {
     const kids = node.children ?? []
     const isOpen = expanded[node.key] ?? false
-    const toggle = () => setExpanded((prev) => ({ ...prev, [node.key]: !isOpen }))
+    // Eén tegelijk open per niveau: een groep openen sluit zijn buren
+    // (Professionals openen sluit Projecten).
+    const toggle = () => setExpanded((prev) => {
+      const next = { ...prev }
+      for (const sib of siblings) next[sib.key] = false
+      next[node.key] = !isOpen
+      return next
+    })
     // Zelfde letter als de navigatie in de header (text-sm, normaal,
     // #1c1c1a; actief in de accentkleur). De diepte zit in de inspringing.
     const labelStyle = {
@@ -73,8 +79,9 @@ export function MobileNavDrawer({ open, onClose, title, nodes, footer }: {
       </>
     )
     return (
-      <div key={node.key}>
-        <div className="drawer-option" style={{ paddingLeft: depth * 20, minHeight: 44 }}>
+      // Het hoogste niveau met een lijn eronder, zoals de kolommen in de footer.
+      <div key={node.key} style={depth === 0 ? { borderBottom: "1px solid var(--arco-rule)" } : undefined}>
+        <div className="drawer-option" style={{ paddingLeft: depth * 20, minHeight: depth === 0 ? 56 : 44 }}>
           {node.href ? (
             <Link href={node.href} className="drawer-option-left" onClick={onClose} style={{ textDecoration: "none" }}>{label}</Link>
           ) : (
@@ -89,7 +96,7 @@ export function MobileNavDrawer({ open, onClose, title, nodes, footer }: {
             </button>
           )}
         </div>
-        {isOpen && kids.map((k) => row(k, depth + 1))}
+        {isOpen && <div style={depth === 0 ? { paddingBottom: 12 } : undefined}>{kids.map((k) => row(k, depth + 1, kids))}</div>}
       </div>
     )
   }
@@ -108,13 +115,12 @@ export function MobileNavDrawer({ open, onClose, title, nodes, footer }: {
           <button type="button" className="discover-drawer-close" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
         <div className="discover-drawer-body mobile-nav-body">
-          <div className="drawer-option-list">{nodes.map((n) => row(n, 0))}</div>
+          <div className="drawer-option-list">{nodes.map((n) => row(n, 0, nodes))}</div>
           {footer && footer.length > 0 && (
-            <div className="drawer-option-list" style={{ borderTop: "1px solid var(--arco-rule)", marginTop: 16, paddingTop: 16 }}>
-              {footer.map((n) => row(n, 0))}
+            <div className="drawer-option-list">
+              {footer.map((n) => row(n, 0, footer))}
             </div>
           )}
-          <MobileRegionChoice />
         </div>
       </aside>
     </>,

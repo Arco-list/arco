@@ -58,11 +58,20 @@ function FilterDropdown({ open, children, minWidth }: { open: boolean; children:
     return () => window.removeEventListener("resize", check)
   }, [])
 
+  // Telefoon: het paneel begint precies onder de filterbalk (zie filter-bar.tsx).
+  const [top, setTop] = useState<number | null>(null)
+  useEffect(() => {
+    if (!open || !isMobile) return
+    const bottoms = [".discover-filter-bar", ".discover-chip-strip"]
+      .map((sel) => document.querySelector(sel)?.getBoundingClientRect().bottom ?? 0)
+    setTop(Math.round(Math.max(...bottoms)))
+  }, [open, isMobile])
+
   const dropdown = (
     <div
       className="filter-dropdown"
       data-open={open}
-      style={isMobile ? undefined : { minWidth: minWidth ?? 224 }}
+      style={isMobile ? (top ? ({ ["--filter-dd-top" as string]: `${top}px` } as React.CSSProperties) : undefined) : { minWidth: minWidth ?? 224 }}
     >
       {children}
     </div>

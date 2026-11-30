@@ -6819,15 +6819,24 @@ body.no-scroll {
   /* On iOS Safari, position:fixed inside a sticky parent is buggy.
      Render the dropdown outside the scroll context using a portal-like approach via z-index,
      and use absolute positioning relative to the page. */
+  /* Over de volle breedte, direct onder de filterbalk (--filter-dd-top wordt
+     bij het openen gemeten in FilterDropdown), en van onder de balk uit
+     naar beneden schuivend. */
   .filter-dropdown[data-open="true"] {
     position: fixed !important;
-    top: 122px !important;
-    left: 12px !important;
-    right: 12px !important;
+    top: var(--filter-dd-top, 118px) !important;
+    left: 0 !important;
+    right: 0 !important;
     width: auto !important;
-    max-width: calc(100vw - 24px) !important;
+    max-width: none !important;
     min-width: 0 !important;
-    max-height: calc(100vh - 140px) !important;
+    max-height: calc(100dvh - var(--filter-dd-top, 118px)) !important;
+    border-radius: 0 !important;
+    border-left: 0 !important;
+    border-right: 0 !important;
+    border-top: 0 !important;
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.08);
+    animation: filter-fly-down 0.28s cubic-bezier(0.16, 1, 0.3, 1);
     overflow-y: auto !important;
     z-index: 9999 !important;
     /* Force a new stacking context to escape parent transforms */
@@ -6835,13 +6844,18 @@ body.no-scroll {
     -webkit-transform: translateZ(0);
   }
   .filter-dropdown[data-open="true"][data-align="right"] {
-    left: 12px !important;
-    right: 12px !important;
+    left: 0 !important;
+    right: 0 !important;
   }
-  /* Push dropdown below the chip strip when chips are visible */
-  body:has(.discover-chip-strip) .filter-dropdown[data-open="true"] {
-    top: 172px !important;
-  }
+}
+/* Het paneel komt van onder de balk vandaan: het wordt van boven naar
+   beneden onthuld terwijl het een stukje zakt. */
+@keyframes filter-fly-down {
+  from { clip-path: inset(0 0 100% 0); translate: 0 -12px; }
+  to   { clip-path: inset(0 0 0 0); translate: 0 0; }
+}
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+  .filter-dropdown[data-open="true"] { animation: none; }
 }
 
 /* Status pills (dot + label) */
@@ -7490,6 +7504,54 @@ body.no-scroll {
 .discover-drawer-backdrop:has(+ .mobile-nav-drawer) { z-index: 1000; }
 /* Kop van het paneel even hoog als de header (57px) en alles op de
    pagina-marge (24px, op kleine telefoons 16px, zoals .wrap). */
+/* Accountmenu: op desktop het uitklapmenu onder de knop (de kop is dan
+   verborgen); op een telefoon een schermvullend paneel van rechts, met
+   dezelfde kop (logo, kruisje) als het menu links. */
+.account-menu-head { display: none; }
+.account-menu-backdrop { display: none; }
+@media (max-width: 768px) {
+  /* Even breed als het menu links (.mobile-nav-drawer), met de pagina
+     gedimd ernaast. */
+  .account-menu-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.26);
+    z-index: 599;
+    animation: account-backdrop-in 0.3s ease;
+  }
+  .account-menu {
+    position: fixed !important;
+    inset: 0 0 0 auto !important;
+    top: 0 !important;
+    width: min(360px, 86vw) !important;
+    border: 0 !important;
+    border-left: 1px solid var(--arco-rule) !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    z-index: 600 !important;
+    overflow-y: auto;
+    background: var(--background) !important;
+    animation: account-panel-in 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .account-menu-head {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 57px; box-sizing: border-box; padding: 0 24px;
+    border-bottom: 1px solid var(--arco-rule);
+    position: sticky; top: 0; background: var(--background); z-index: 1;
+  }
+  .account-menu-body { padding: 12px 8px 32px !important; }
+}
+@media (max-width: 480px) {
+  .account-menu-head { padding: 0 16px; }
+  .account-menu-body { padding: 12px 0 32px !important; }
+}
+@keyframes account-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes account-panel-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+  .account-menu { animation: none; }
+}
+
 .mobile-nav-drawer .mobile-nav-head { height: 57px; box-sizing: border-box; padding: 0 24px; }
 .mobile-nav-drawer .mobile-nav-body { padding: 20px 24px 32px; }
 @media (max-width: 480px) {
