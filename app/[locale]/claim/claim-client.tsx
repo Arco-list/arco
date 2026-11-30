@@ -1,5 +1,6 @@
 "use client"
 
+import { localeSegment } from "@/i18n/config"
 import { LogoFill } from "@/components/brand/brand-logo"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useLocale, useTranslations } from "next-intl"
@@ -501,7 +502,7 @@ export function ClaimClient({ token, email, channel, sessionUser, initialScreen,
     if (!res.ok) { setBusy(false); setError(res.error); return }
     // No &step=you: the token company step is next — location and
     // services land there, through the same ratchet as every channel.
-    window.location.href = `/${locale}/claim?t=${encodeURIComponent(res.token)}`
+    window.location.href = `/${localeSegment(locale)}/claim?t=${encodeURIComponent(res.token)}`
   }
 
   function onEmailEdited(v: string) {

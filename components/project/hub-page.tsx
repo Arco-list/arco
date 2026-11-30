@@ -1,3 +1,4 @@
+import { localeSegment } from "@/i18n/config"
 import { getTranslations } from "next-intl/server"
 
 import { Header } from "@/components/header"
@@ -69,15 +70,15 @@ export async function HubPage({ hub, allHubs, initialProjects, locale }: {
   // Structured data describes the plain hierarchy (no interactive
   // placeholder segments like "Kies plaats").
   const ldTrail: Array<{ name: string; item: string }> = [
-    { name: t("title"), item: `${baseUrl}/${locale}/projects` },
-    { name: t("breadcrumb_netherlands"), item: `${baseUrl}/${locale}/projects` },
+    { name: t("title"), item: `${baseUrl}/${localeSegment(locale)}/projects` },
+    { name: t("breadcrumb_netherlands"), item: `${baseUrl}/${localeSegment(locale)}/projects` },
     ...(provinceHub && provinceLabel
-      ? [{ name: provinceLabel, item: `${baseUrl}/${locale}/projects/${provinceHub.slug}` }]
+      ? [{ name: provinceLabel, item: `${baseUrl}/${localeSegment(locale)}/projects/${provinceHub.slug}` }]
       : []),
     ...((hub.kind === "type-city" || hub.kind === "scope-city" || hub.kind === "space-city") && cityHubForCombo
-      ? [{ name: cityLabel(hub.name, locale), item: `${baseUrl}/${locale}/projects/${cityHubForCombo.slug}` }]
+      ? [{ name: cityLabel(hub.name, locale), item: `${baseUrl}/${localeSegment(locale)}/projects/${cityHubForCombo.slug}` }]
       : []),
-    { name: copy.crumb, item: `${baseUrl}/${locale}/projects/${hub.slug}` },
+    { name: copy.crumb, item: `${baseUrl}/${localeSegment(locale)}/projects/${hub.slug}` },
   ]
   const breadcrumbLd = {
     "@context": "https://schema.org",

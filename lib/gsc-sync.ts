@@ -191,16 +191,16 @@ export async function syncGscIndexation(): Promise<GscSyncResult> {
       // NEUTRAL — paying 8s for it per non-indexed page blew the cron's
       // 300s budget (two 504s at the tail on 2026-08-24).
       urls: [
-        `${SITE_URL}/nl/projects/${(r as any).slug}`,
-        `${SITE_URL}/en/projects/${(r as any).slug}`,
+        `${SITE_URL}/nl-nl/projects/${(r as any).slug}`,
+        `${SITE_URL}/en-nl/projects/${(r as any).slug}`,
       ],
     }))),
     ...((companyRows ?? []).map((r) => ({
       table: "companies" as const,
       id: (r as any).id,
       urls: [
-        `${SITE_URL}/nl/professionals/${(r as any).slug}`,
-        `${SITE_URL}/en/professionals/${(r as any).slug}`,
+        `${SITE_URL}/nl-nl/professionals/${(r as any).slug}`,
+        `${SITE_URL}/en-nl/professionals/${(r as any).slug}`,
       ],
     }))),
   ]

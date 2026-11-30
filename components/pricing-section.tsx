@@ -1,5 +1,6 @@
 "use client"
 
+import { stripLocaleSegment } from "@/i18n/config"
 import { LogoFill } from "@/components/brand/brand-logo"
 import { useEffect, useState } from "react"
 import Link from "next/link"
@@ -154,7 +155,7 @@ export function PricingSection({
   // the real path rather than a constant: this section also renders
   // inside the subscription screen.
   useEffect(() => {
-    if (typeof window !== "undefined") trackPageView(window.location.pathname.replace(/^\/(nl|en)(?=\/)/, ""))
+    if (typeof window !== "undefined") trackPageView(stripLocaleSegment(window.location.pathname))
   }, [])
 
   const handleStartFree = () => {

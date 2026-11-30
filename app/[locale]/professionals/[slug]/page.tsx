@@ -18,7 +18,7 @@ import { CompanyStructuredData } from "@/components/company-structured-data"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
 import { isAdminUser } from "@/lib/auth-utils"
 import { getSiteUrl } from "@/lib/utils"
-import { locales, defaultLocale } from "@/i18n/config"
+import { locales, defaultLocale, localeSegment, hreflangOf } from "@/i18n/config"
 import { resolveCompanyRedirect } from "@/lib/company-slug"
 import { resolveProfessionalHub, getProfessionalHubs, proHubCopy } from "@/lib/professional-hubs"
 import { proDetailDescription } from "@/lib/seo/copy"
@@ -53,15 +53,15 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
     if (hub) {
       const copy = proHubCopy(hub, locale)
       const hubBase = getSiteUrl()
-      const hubCanonical = `${hubBase}/${locale}/professionals/${hub.slug}`
+      const hubCanonical = `${hubBase}/${localeSegment(locale)}/professionals/${hub.slug}`
       return {
         title: copy.metaTitle,
         description: copy.description,
         alternates: {
           canonical: hubCanonical,
           languages: {
-            ...Object.fromEntries(locales.map((l) => [l, `${hubBase}/${l}/professionals/${hub.slug}`])),
-            "x-default": `${hubBase}/${defaultLocale}/professionals/${hub.slug}`,
+            ...Object.fromEntries(locales.map((l) => [hreflangOf(l), `${hubBase}/${localeSegment(l)}/professionals/${hub.slug}`])),
+            "x-default": `${hubBase}/${localeSegment(defaultLocale)}/professionals/${hub.slug}`,
           },
         },
         openGraph: { title: copy.metaTitle, description: copy.description, url: hubCanonical, type: "website" },
@@ -90,10 +90,10 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
   // Self-canonicalize per locale (the unprefixed URL redirects; a
   // canonical pointing at a redirect is ignored and both locale
   // variants index independently). x-default = default-locale URL.
-  const canonical = `${baseUrl}/${locale}/professionals/${slug}`
-  const xDefault = `${baseUrl}/${defaultLocale}/professionals/${slug}`
+  const canonical = `${baseUrl}/${localeSegment(locale)}/professionals/${slug}`
+  const xDefault = `${baseUrl}/${localeSegment(defaultLocale)}/professionals/${slug}`
   const languages = Object.fromEntries(
-    locales.map((l) => [l, `${baseUrl}/${l}/professionals/${slug}`])
+    locales.map((l) => [hreflangOf(l), `${baseUrl}/${localeSegment(l)}/professionals/${slug}`])
   )
 
   // {naam} — {hoofddienst} in {plaats}. De kale bedrijfsnaam verspilde
@@ -148,7 +148,7 @@ export default async function ProfessionalDetailPage({ params }: { params: Promi
   const supabase = await createServerSupabaseClient()
   const slug = await resolveCompanyRedirect(requestedSlug, supabase)
   if (slug !== requestedSlug) {
-    permanentRedirect(`/${locale}/professionals/${slug}`)
+    permanentRedirect(`/${localeSegment(locale)}/professionals/${slug}`)
   }
 
   // Photographer detection — swaps in the photographer-specific specs

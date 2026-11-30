@@ -17,7 +17,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server"
 import { logger } from "@/lib/logger"
 import { TrackPageView } from "@/components/track-view"
 import { getSiteUrl } from "@/lib/utils"
-import { locales, defaultLocale } from "@/i18n/config"
+import { locales, defaultLocale, localeSegment, hreflangOf } from "@/i18n/config"
 import { noIndexWhenFiltered } from "@/lib/seo-utils"
 
 // De teksten staan in lib/seo/copy.ts, de codetegenhanger van de
@@ -44,9 +44,9 @@ export async function generateMetadata({
     description: projectDiscoverDescription(locale, projects),
   }
   const baseUrl = getSiteUrl()
-  const canonical = `${baseUrl}/${locale}/projects`
+  const canonical = `${baseUrl}/${localeSegment(locale)}/projects`
   const languages = Object.fromEntries(
-    locales.map((l) => [l, `${baseUrl}/${l}/projects`])
+    locales.map((l) => [hreflangOf(l), `${baseUrl}/${localeSegment(l)}/projects`])
   )
 
   return {
@@ -55,7 +55,7 @@ export async function generateMetadata({
     ...noIndexWhenFiltered(filters),
     alternates: {
       canonical,
-      languages: { ...languages, "x-default": `${baseUrl}/${defaultLocale}/projects` },
+      languages: { ...languages, "x-default": `${baseUrl}/${localeSegment(defaultLocale)}/projects` },
     },
     openGraph: {
       title: `${meta.title} | Arco`,

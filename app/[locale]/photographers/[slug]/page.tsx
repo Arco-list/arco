@@ -13,7 +13,7 @@ import { TrackProfessionalView } from "@/components/track-view"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
 import { isAdminUser } from "@/lib/auth-utils"
 import { getSiteUrl } from "@/lib/utils"
-import { locales, defaultLocale } from "@/i18n/config"
+import { locales, defaultLocale, localeSegment, hreflangOf } from "@/i18n/config"
 
 type PageParams = {
   locale: string
@@ -39,10 +39,10 @@ export async function generateMetadata({ params }: { params: Promise<PageParams>
 
   const baseUrl = getSiteUrl()
   // Self-canonicalize per locale; see professionals/[slug] for rationale.
-  const canonical = `${baseUrl}/${locale}/photographers/${slug}`
-  const xDefault = `${baseUrl}/${defaultLocale}/photographers/${slug}`
+  const canonical = `${baseUrl}/${localeSegment(locale)}/photographers/${slug}`
+  const xDefault = `${baseUrl}/${localeSegment(defaultLocale)}/photographers/${slug}`
   const languages = Object.fromEntries(
-    locales.map((l) => [l, `${baseUrl}/${l}/photographers/${slug}`])
+    locales.map((l) => [hreflangOf(l), `${baseUrl}/${localeSegment(l)}/photographers/${slug}`])
   )
 
   return {

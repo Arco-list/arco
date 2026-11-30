@@ -1,3 +1,4 @@
+import { localeSegment } from "@/i18n/config"
 import { redirect } from "next/navigation"
 
 /** /businesses has no index page of its own — GSC shows it collecting
@@ -5,5 +6,5 @@ import { redirect } from "next/navigation"
  *  architects landing, the primary business audience. */
 export default async function BusinessesIndexRedirect({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params
-  redirect(`/${locale}/businesses/architects`)
+  redirect(`/${localeSegment(locale)}/businesses/architects`)
 }

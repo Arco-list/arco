@@ -46,7 +46,7 @@ export function ClaimTestClient({ companies }: { companies: Row[] }) {
     setBusy(null)
     if (!res.ok) { setError(`${c.name} · ${channel}: ${res.error}`); return }
     // Local origin, zodat de link direct op deze omgeving werkt.
-    const url = `${window.location.origin}/nl/claim?t=${encodeURIComponent(res.token)}`
+    const url = `${window.location.origin}/nl-nl/claim?t=${encodeURIComponent(res.token)}`
     setResult({ url, email: res.email, channel, name: c.name })
     try { await navigator.clipboard.writeText(url) } catch { /* clipboard optional */ }
   }
@@ -77,7 +77,7 @@ export function ClaimTestClient({ companies }: { companies: Row[] }) {
       </p>
       <p className="arco-small-text" style={{ marginBottom: 24 }}>
         De <strong>platform</strong>-funnel is tokenloos: open{" "}
-        <a href="/nl/claim" target="_blank" rel="noopener noreferrer" className="arco-text-link arco-text-link--primary">/nl/claim</a>{" "}
+        <a href="/nl-nl/claim" target="_blank" rel="noopener noreferrer" className="arco-text-link arco-text-link--primary">/nl-nl/claim</a>{" "}
         zonder token voor de zoek-instap.
       </p>
 

@@ -10,7 +10,7 @@ import { fetchDiscoverProfessionals } from "@/lib/professionals/queries"
 import { logger } from "@/lib/logger"
 import { TrackPageView } from "@/components/track-view"
 import { getSiteUrl } from "@/lib/utils"
-import { locales, defaultLocale } from "@/i18n/config"
+import { locales, defaultLocale, localeSegment, hreflangOf } from "@/i18n/config"
 import { getProfessionalHubs, proNamePluralOf } from "@/lib/professional-hubs"
 import { proHubToDef } from "@/components/professional/professional-hub-page"
 import { ProfessionalsDiscoverOutro } from "@/components/professionals-discover-outro"
@@ -44,9 +44,9 @@ export async function generateMetadata({
     description: proDiscoverDescription(locale, facts),
   }
   const baseUrl = getSiteUrl()
-  const canonical = `${baseUrl}/${locale}/professionals`
+  const canonical = `${baseUrl}/${localeSegment(locale)}/professionals`
   const languages = Object.fromEntries(
-    locales.map((l) => [l, `${baseUrl}/${l}/professionals`])
+    locales.map((l) => [hreflangOf(l), `${baseUrl}/${localeSegment(l)}/professionals`])
   )
 
   return {
@@ -55,7 +55,7 @@ export async function generateMetadata({
     ...noIndexWhenFiltered(filters),
     alternates: {
       canonical,
-      languages: { ...languages, "x-default": `${baseUrl}/${defaultLocale}/professionals` },
+      languages: { ...languages, "x-default": `${baseUrl}/${localeSegment(defaultLocale)}/professionals` },
     },
     openGraph: {
       title: `${meta.title} | Arco`,

@@ -1,3 +1,5 @@
+import { stripLocaleSegment } from "@/i18n/config"
+
 /**
  * De twee edities van de site: Arco (wonen) en Arco Public (hotels, horeca,
  * winkels, kantoren, wellness, cultuur). Welke editie je ziet hangt aan het
@@ -12,9 +14,9 @@ export type Edition = "arco" | "public"
 export const PUBLIC_HOME = "/public"
 export const PUBLIC_PROJECTS = "/public/projects"
 
-/** `path` zonder taal ervoor (/public/projects, niet /nl/public/projects). */
+/** `path` met of zonder taalsegment (/public/projects of /nl-nl/public/projects). */
 export function editionOfPath(path: string | null | undefined): Edition {
-  const p = (path ?? "").replace(/^\/(nl|en)(?=\/|$)/, "") || "/"
+  const p = stripLocaleSegment(path)
   return p === PUBLIC_HOME || p.startsWith(`${PUBLIC_HOME}/`) ? "public" : "arco"
 }
 

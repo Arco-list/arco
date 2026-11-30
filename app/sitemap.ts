@@ -4,7 +4,7 @@ import { LIVE_COUNTRY_NAMES } from "@/lib/countries"
 import type { MetadataRoute } from "next"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
 import { getSiteUrl } from "@/lib/utils"
-import { locales, defaultLocale } from "@/i18n/config"
+import { locales, defaultLocale, localeSegment, hreflangOf } from "@/i18n/config"
 import { getHubs } from "@/lib/project-hubs"
 import { getProfessionalHubs } from "@/lib/professional-hubs"
 
@@ -18,11 +18,11 @@ function localizedUrls(baseUrl: string, path: string): {
   alternates: SitemapEntry["alternates"]
 } {
   const languages = Object.fromEntries(
-    locales.map((l) => [l, `${baseUrl}/${l}${path}`])
+    locales.map((l) => [hreflangOf(l), `${baseUrl}/${localeSegment(l)}${path}`])
   )
   return {
     // Use the default locale URL as the canonical entry
-    url: `${baseUrl}/${defaultLocale}${path}`,
+    url: `${baseUrl}/${localeSegment(defaultLocale)}${path}`,
     alternates: { languages },
   }
 }

@@ -22,6 +22,7 @@ import { HeaderLanguageSwitcher } from "@/components/header-language-switcher";
 import { MegaMenuPanel, menuRows, useNavMenus, type MegaKey } from "@/components/header-mega-menu";
 import { ArcoPublicLockup } from "@/components/brand/arco-public-wordmark";
 import { editionOfPath, PUBLIC_HOME, PUBLIC_PROJECTS } from "@/lib/edition";
+import { stripLocaleSegment } from "@/i18n/config";
 import { MobileNavDrawer, type NavNode } from "@/components/mobile-nav-drawer";
 
 export interface NavLink {
@@ -231,7 +232,7 @@ export function Header({ transparent = false, maxWidth = "max-w-[1800px]", navLi
   // Waar je bent, per sectie: /nl/professionals/amsterdam hoort bij
   // Professionals, een projectpagina bij Projecten, /brands bij Producten.
   // usePathname geeft het pad mét taal; die halen we eraf.
-  const sectionPath = (pathname ?? "").replace(/^\/(nl|en)(?=\/|$)/, "") || "/";
+  const sectionPath = stripLocaleSegment(pathname);
   // Arco of Arco Public (lib/edition): logo, menu's en de projectenlink.
   const edition = editionOfPath(pathname);
   const isSection = (href: string) => {

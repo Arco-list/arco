@@ -1,5 +1,6 @@
 "use client"
 
+import { localeSegment } from "@/i18n/config"
 import { useEffect, useRef, useState } from "react"
 import { useLocale, useTranslations } from "next-intl"
 import type { ProfessionalCard } from "@/lib/professionals/types"
@@ -178,7 +179,7 @@ function getInfoWindowContent(professional: ProfessionalCard, locale: string) {
 
   return `
     <div class="map-card-wrapper">
-      <a href="/${locale}/professionals/${professional.slug}" style="display:block;text-decoration:none;color:inherit;width:240px;">
+      <a href="/${localeSegment(locale)}/professionals/${professional.slug}" style="display:block;text-decoration:none;color:inherit;width:240px;">
         <div style="position:relative;width:100%;height:140px;overflow:hidden;">
           <img src="${image}" alt="${professional.name}" style="width:100%;height:100%;object-fit:cover;display:block;" />
           ${actionsHtml}

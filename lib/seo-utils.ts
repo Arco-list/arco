@@ -1,5 +1,5 @@
 import { getSiteUrl } from "@/lib/utils"
-import { locales, defaultLocale } from "@/i18n/config"
+import { locales, defaultLocale, hreflangOf, localeSegment } from "@/i18n/config"
 
 /**
  * SEO utility functions for slug generation and validation
@@ -61,10 +61,10 @@ export function noIndexWhenFiltered(searchParams: Record<string, string | string
 export function localeAlternates(locale: string, path: string) {
   const base = getSiteUrl()
   return {
-    canonical: `${base}/${locale}${path}`,
+    canonical: `${base}/${localeSegment(locale)}${path}`,
     languages: {
-      ...Object.fromEntries(locales.map((l) => [l, `${base}/${l}${path}`])),
-      "x-default": `${base}/${defaultLocale}${path}`,
+      ...Object.fromEntries(locales.map((l) => [hreflangOf(l), `${base}/${localeSegment(l)}${path}`])),
+      "x-default": `${base}/${localeSegment(defaultLocale)}${path}`,
     },
   }
 }

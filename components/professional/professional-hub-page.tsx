@@ -1,3 +1,4 @@
+import { localeSegment } from "@/i18n/config"
 import { Header } from "@/components/header"
 import { FilterErrorBoundary } from "@/components/filter-error-boundary"
 import { ProfessionalFilterProvider, type ProHubDef } from "@/contexts/professional-filter-context"
@@ -93,8 +94,8 @@ export async function ProfessionalHubPage({ hub, allHubs, locale }: {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { name: t("title"), item: `${baseUrl}/${locale}/professionals` },
-      { name: copy.crumb, item: `${baseUrl}/${locale}/professionals/${hub.slug}` },
+      { name: t("title"), item: `${baseUrl}/${localeSegment(locale)}/professionals` },
+      { name: copy.crumb, item: `${baseUrl}/${localeSegment(locale)}/professionals/${hub.slug}` },
     ].map((entry, i) => ({ "@type": "ListItem", position: i + 1, name: entry.name, item: entry.item })),
   }
 

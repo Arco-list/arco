@@ -1,5 +1,6 @@
 "use client"
 
+import { localeSegment, stripLocaleSegment } from "@/i18n/config"
 import { useState, useRef, useEffect } from "react"
 import { useLocale } from "next-intl"
 import { Globe } from "lucide-react"
@@ -33,23 +34,14 @@ export function LanguageSwitcher() {
     // Use window.location.pathname for the real browser URL
     let path = window.location.pathname
 
-    // Strip current locale prefix
-    for (const l of routing.locales) {
-      if (path.startsWith(`/${l}/`)) {
-        path = path.slice(l.length + 1)
-        break
-      }
-      if (path === `/${l}`) {
-        path = "/"
-        break
-      }
-    }
+    // Het pad zonder taalsegment, dan met het segment van de nieuwe taal (i18n/config.ts).
+    path = stripLocaleSegment(path)
 
-    // Navigate with new locale prefix
-    window.location.href = `/${newLocale}${path}`
+    window.location.href = `/${localeSegment(newLocale)}${path === "/" ? "" : path}`
   }
 
   const current = languages.find((l) => l.code === locale)
+  const countryLabel = locale === "nl" ? "Nederland" : "Netherlands"
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
@@ -66,7 +58,9 @@ export function LanguageSwitcher() {
         }}
       >
         <Globe size={14} />
-        {current?.label}
+        {/* Land · taal, zoals het adres (/nl-nl, /en-nl). Nu alleen
+            Nederland; een nieuw land komt erbij zodra het live gaat. */}
+        {countryLabel} · {current?.label}
       </button>
 
       {open && (
@@ -80,10 +74,20 @@ export function LanguageSwitcher() {
             border: "1px solid rgba(255,255,255,0.1)",
             borderRadius: 6,
             padding: "4px 0",
-            minWidth: 140,
+            minWidth: 180,
             zIndex: 50,
           }}
         >
+          <div style={{ padding: "8px 14px 4px", fontSize: 11, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(255,255,255,0.35)" }}>
+            {locale === "nl" ? "Land" : "Country"}
+          </div>
+          <div className="text-sm" style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 14px", color: "rgba(255,255,255,0.8)", background: "rgba(255,255,255,0.06)" }}>
+            {flags.nl}
+            {countryLabel}
+          </div>
+          <div style={{ padding: "10px 14px 4px", fontSize: 11, letterSpacing: ".08em", textTransform: "uppercase", color: "rgba(255,255,255,0.35)", borderTop: "1px solid rgba(255,255,255,0.08)", marginTop: 4 }}>
+            {locale === "nl" ? "Taal" : "Language"}
+          </div>
           {languages.map((lang) => (
             <button
               key={lang.code}

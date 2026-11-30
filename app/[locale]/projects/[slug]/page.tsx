@@ -27,7 +27,7 @@ import { getSiteUrl } from "@/lib/utils"
 import { projectDetailTitle, projectDetailDescription } from "@/lib/seo/copy"
 import { spaceLabelSingular, typeLabelSingular } from "@/lib/type-labels"
 import { spaceOrderFor } from "@/lib/spaces"
-import { locales, defaultLocale } from "@/i18n/config"
+import { locales, defaultLocale, localeSegment, hreflangOf } from "@/i18n/config"
 import { resolveHub, getHubProjects, getHubs, hubCopy, CITY_DENYLIST } from "@/lib/project-hubs"
 import { fetchDiscoverProjects } from "@/lib/projects/queries"
 import { HubPage } from "@/components/project/hub-page"
@@ -97,15 +97,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       const hubLocale = resolvedParams.locale ?? "en"
       const copy = hubCopy(hub, hubLocale)
       const hubBase = getSiteUrl()
-      const hubCanonical = `${hubBase}/${hubLocale}/projects/${hub.slug}`
+      const hubCanonical = `${hubBase}/${localeSegment(hubLocale)}/projects/${hub.slug}`
       return {
         title: copy.metaTitle,
         description: copy.description,
         alternates: {
           canonical: hubCanonical,
           languages: {
-            ...Object.fromEntries(locales.map((l) => [l, `${hubBase}/${l}/projects/${hub.slug}`])),
-            "x-default": `${hubBase}/${defaultLocale}/projects/${hub.slug}`,
+            ...Object.fromEntries(locales.map((l) => [hreflangOf(l), `${hubBase}/${localeSegment(l)}/projects/${hub.slug}`])),
+            "x-default": `${hubBase}/${localeSegment(defaultLocale)}/projects/${hub.slug}`,
           },
         },
         openGraph: { title: copy.metaTitle, description: copy.description, url: hubCanonical, type: "website" },
@@ -174,11 +174,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   // by Google — both locale variants then get indexed independently and
   // the same project shows twice in results. x-default points at the
   // default-locale URL (a real 200), matching the bare-URL redirect.
-  const canonical = project.slug ? `${baseUrl}/${metaLocale}/projects/${project.slug}` : undefined
-  const xDefault = project.slug ? `${baseUrl}/${defaultLocale}/projects/${project.slug}` : undefined
+  const canonical = project.slug ? `${baseUrl}/${localeSegment(metaLocale)}/projects/${project.slug}` : undefined
+  const xDefault = project.slug ? `${baseUrl}/${localeSegment(defaultLocale)}/projects/${project.slug}` : undefined
   const languages = project.slug
     ? Object.fromEntries(
-        locales.map((l) => [l, `${baseUrl}/${l}/projects/${project.slug}`])
+        locales.map((l) => [hreflangOf(l), `${baseUrl}/${localeSegment(l)}/projects/${project.slug}`])
       )
     : undefined
 

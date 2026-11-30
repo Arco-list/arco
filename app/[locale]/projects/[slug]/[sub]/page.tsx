@@ -2,7 +2,7 @@ import { notFound } from "next/navigation"
 import type { Metadata } from "next"
 import { setRequestLocale } from "next-intl/server"
 
-import { locales, defaultLocale } from "@/i18n/config"
+import { locales, defaultLocale, localeSegment, hreflangOf } from "@/i18n/config"
 import { getSiteUrl } from "@/lib/utils"
 import { resolveHub, getHubProjects, getHubs, hubCopy } from "@/lib/project-hubs"
 import { fetchDiscoverProjects } from "@/lib/projects/queries"
@@ -26,15 +26,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!hub) return {}
   const copy = hubCopy(hub, locale)
   const base = getSiteUrl()
-  const canonical = `${base}/${locale}/projects/${hub.slug}`
+  const canonical = `${base}/${localeSegment(locale)}/projects/${hub.slug}`
   return {
     title: copy.metaTitle,
     description: copy.description,
     alternates: {
       canonical,
       languages: {
-        ...Object.fromEntries(locales.map((l) => [l, `${base}/${l}/projects/${hub.slug}`])),
-        "x-default": `${base}/${defaultLocale}/projects/${hub.slug}`,
+        ...Object.fromEntries(locales.map((l) => [hreflangOf(l), `${base}/${localeSegment(l)}/projects/${hub.slug}`])),
+        "x-default": `${base}/${localeSegment(defaultLocale)}/projects/${hub.slug}`,
       },
     },
     openGraph: { title: copy.metaTitle, description: copy.description, url: canonical, type: "website" },

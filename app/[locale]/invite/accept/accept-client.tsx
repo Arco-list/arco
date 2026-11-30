@@ -1,5 +1,6 @@
 "use client"
 
+import { localeSegment } from "@/i18n/config"
 import { useState } from "react"
 import Link from "next/link"
 import { CheckCircle2 } from "lucide-react"
@@ -27,7 +28,7 @@ export function AcceptClient({
   const [outcome, setOutcome] = useState<AcceptOutcome | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const projectHref = preview.projectSlug ? `/${locale}/projects/${preview.projectSlug}` : null
+  const projectHref = preview.projectSlug ? `/${localeSegment(locale)}/projects/${preview.projectSlug}` : null
 
   const submit = async () => {
     setBusy(true)
@@ -49,7 +50,7 @@ export function AcceptClient({
         </div>
         <div className="arco-banner-actions">
           {slug && (
-            <Link href={`/${locale}/projects/${slug}`} className="btn-tertiary btn-tertiary-accent">
+            <Link href={`/${localeSegment(locale)}/projects/${slug}`} className="btn-tertiary btn-tertiary-accent">
               {copy.viewProject}
             </Link>
           )}
@@ -63,7 +64,7 @@ export function AcceptClient({
       <Notice
         title={copy.signinTitle}
         body={copy.signinBody}
-        action={<Link href={`/${locale}/login`} className="btn-tertiary btn-tertiary-accent">{copy.signin}</Link>}
+        action={<Link href={`/${localeSegment(locale)}/login`} className="btn-tertiary btn-tertiary-accent">{copy.signin}</Link>}
       />
     )
   }

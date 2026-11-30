@@ -3,12 +3,12 @@ import createMiddleware from "next-intl/middleware"
 
 import { updateSession } from "@/lib/supabase/middleware"
 import { routing } from "@/i18n/routing"
-import { locales, defaultLocale, type Locale } from "@/i18n/config"
+import { locales, defaultLocale, LOCALE_SEGMENT, type Locale } from "@/i18n/config"
 
 const intlMiddleware = createMiddleware(routing)
 
 const LOCALE_COOKIE = "NEXT_LOCALE"
-const PREFIXES = locales.map((l) => `/${l}`)
+const PREFIXES = locales.map((l) => `/${LOCALE_SEGMENT[l]}`)
 
 /**
  * Pick the locale to land on for a first-visit (no NEXT_LOCALE cookie)
@@ -72,6 +72,17 @@ export async function middleware(request: NextRequest) {
   // resolver. next-intl reads the cookie before negotiating the
   // Accept-Language header, so this gives us full control while keeping
   // its redirect / hreflang machinery intact.
+  // De oude adressen /nl/… en /en/… verwijzen permanent door naar
+  // /nl-nl/… en /en-nl/… (taal-land, i18n/config.ts), met behoud van pad
+  // en query.
+  for (const l of locales) {
+    if (pathname === `/${l}` || pathname.startsWith(`/${l}/`)) {
+      const url = request.nextUrl.clone()
+      url.pathname = `/${LOCALE_SEGMENT[l]}${pathname.slice(l.length + 1)}`
+      return NextResponse.redirect(url, 308)
+    }
+  }
+
   const hasLocalePrefix = PREFIXES.some(
     (p) => pathname === p || pathname.startsWith(`${p}/`),
   )

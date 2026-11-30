@@ -1,5 +1,6 @@
 "use client"
 
+import { stripLocaleSegment } from "@/i18n/config"
 // Persoonlijke pagina: altijd per bezoek renderen, nooit prerenderen.
 export const dynamic = "force-dynamic"
 
@@ -678,7 +679,7 @@ function HomeownerContent() {
                   // cookie and route to the new locale prefix so the UI
                   // matches the choice immediately.
                   document.cookie = `NEXT_LOCALE=${next}; path=/; max-age=${60 * 60 * 24 * 365}`
-                  const stripped = pathname.replace(/^\/(nl|en)/, "")
+                  const stripped = stripLocaleSegment(pathname)
                   router.push(`/${next}${stripped || "/homeowner"}`)
                 }}
                 onBlur={() => setEditingSpecBar(null)}

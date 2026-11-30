@@ -1,10 +1,14 @@
 import { defineRouting } from 'next-intl/routing'
-import { locales, defaultLocale } from './config'
+import { locales, defaultLocale, LOCALE_SEGMENT } from './config'
 
 export const routing = defineRouting({
   locales,
   defaultLocale,
-  localePrefix: 'always', // Always show locale prefix: /nl/ and /en/
+  // Altijd een segment, met taal en land: /nl-nl/… en /en-nl/… (i18n/config.ts).
+  localePrefix: {
+    mode: 'always',
+    prefixes: Object.fromEntries(locales.map((l) => [l, `/${LOCALE_SEGMENT[l]}`])) as Record<(typeof locales)[number], string>,
+  },
   // Built-in detection respects the NEXT_LOCALE cookie + Accept-Language.
   // middleware.ts pre-resolves the locale on cookie-less first visits so
   // non-Dutch browsers land on /en instead of /nl. defaultLocale stays

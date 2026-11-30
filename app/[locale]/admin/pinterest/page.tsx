@@ -1,3 +1,4 @@
+import { localeSegment } from "@/i18n/config"
 import { redirect } from "next/navigation"
 import { createServerSupabaseClient, createServiceRoleSupabaseClient } from "@/lib/supabase/server"
 import type { Metadata } from "next"
@@ -122,7 +123,7 @@ export default async function PinterestAdminPage({ params, searchParams }: PageP
                 stored server-side and refreshed automatically.
               </p>
               <a
-                href={`/${locale}/admin/pinterest/oauth/start`}
+                href={`/${localeSegment(locale)}/admin/pinterest/oauth/start`}
                 className="mt-3 inline-flex h-9 px-4 items-center text-xs font-medium rounded-[3px] text-white"
                 style={{ background: "#016D75" }}
               >
@@ -201,7 +202,7 @@ export default async function PinterestAdminPage({ params, searchParams }: PageP
                   )}
                   {(recentPublished ?? []).map((p) => (
                     <tr key={p.id}>
-                      <td><a href={`/${locale}/projects/${p.slug}`}>{p.title}</a></td>
+                      <td><a href={`/${localeSegment(locale)}/projects/${p.slug}`}>{p.title}</a></td>
                       <td className="arco-table-nowrap"><code style={{ fontSize: 11 }}>{p.pinterest_pin_id ?? "—"}</code></td>
                       <td>{p.status}</td>
                       <td className="arco-table-nowrap">{p.pinterest_synced_at ? new Date(p.pinterest_synced_at).toLocaleString(locale) : "—"}</td>
@@ -307,7 +308,7 @@ function ConnectionPill({
           scenario the empty-state button can't reach (a stored token
           that is "valid" but wrong — e.g. scoped to the sandbox). */}
       <a
-        href={`/${locale}/admin/pinterest/oauth/start`}
+        href={`/${localeSegment(locale)}/admin/pinterest/oauth/start`}
         className="status-pill cursor-pointer transition-colors hover:bg-[#f0fdf4]"
         style={{ borderColor: "#bbf7d0", color: "#166534" }}
         title="Reconnect Pinterest"
